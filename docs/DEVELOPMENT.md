@@ -52,6 +52,13 @@ cd WebEngineTSEditor/app && npm ci && npm run build
 - `scenariocreator-ci.yml`, `editor-ci.yml`, `virtual-lab-ci.yml` — перевірки відповідних проєктів;
   вони також запускаються при змінах у `WebEngineTS/**`, бо збирають рушій із джерел.
 
+Усі Linux-завдання закріплені на `ubuntu-24.04` (Playwright 1.56 не підтримує новіші образи), а Node для
+всіх завдань — 22: на 20 `node --test` не розгортає glob, а тести адмінки залежать від Node 22+.
+Крок `nginx -t` у `virtual-lab-ci.yml` сам створює те, що в образі готують скрипти запуску:
+`https-redirect.conf`, `lti-pick.conf` і самопідписаний сертифікат. Тести бекенда отримують
+`ARCHIVE_ROOT`/`PREVIEW_ROOT` у тимчасовій теці (за замовчуванням `/srv/...` недоступні runner-у).
+На Linux регістр імен важливий: пакет рушія лежить у `node_modules/WebEngineTS`.
+
 ## Плани й задачі
 
 - [planning/PLAN.md](../planning/PLAN.md) — єдиний план для всіх проєктів; містить лише відкриті пункти.
