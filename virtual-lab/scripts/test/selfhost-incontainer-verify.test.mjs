@@ -74,7 +74,7 @@ function harness({ verifyMode = 'green', invalidHostBackup = false, controller =
     if (cmd === 'git' && args[0] === 'clone') {
       cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('psql')) {
@@ -186,7 +186,7 @@ test('DW-1.3 in-container run: one verify child, exact args, clone cwd, scrubbed
     assert.equal(verifyCalls.length, 1, 'exactly one verify child');
     const call = verifyCalls[0];
     assert.deepEqual(call.args, containerVerifyArgs(h.backupHostDir()), 'the child carries the host mount');
-    assert.equal(call.opts.cwd, h.cloneDir(), 'the child runs in the clone dir');
+    assert.equal(call.opts.cwd, path.join(h.cloneDir(), 'virtual-lab'), 'the child runs in the clone dir');
     for (const name of COMPOSE_INTERPOLATED) {
       assert.equal(name in (call.opts.env ?? {}), false, `${name} reached the docker child`);
     }

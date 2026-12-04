@@ -18,7 +18,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
-import { editorSourceHint, runCheck, why } from '../selfhost-check.mjs';
+import { runCheck, why } from '../selfhost-check.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(HERE, '..', '..');
@@ -66,7 +66,7 @@ function harness({ onCall = () => {}, override = () => null } = {}) {
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('psql')) {
@@ -190,14 +190,6 @@ test('DW-1.3c down ok, removeDir throws: detail has the removeDir error (DEBT -4
   assert.ok(teardownStep, 'teardown step must be present when removeDir throws');
   assert.ok(teardownStep.detail.includes('EPERM'), 'the removeDir failure must appear: ' + JSON.stringify(teardownStep.detail));
   h.cleanup();
-});
-
-test('DW-1.4 editorSourceHint: editor+source gives the hint line; no editor gives null (DEBT -45)', () => {
-  const hint = editorSourceHint({ editor: true, editorSource: 'D:/ed' });
-  assert.ok(hint.includes('SELFCHECK_EDITOR_SOURCE'), 'the hint must name the env var: ' + hint);
-  assert.ok(hint.includes('D:/ed'), 'the hint must name the source dir: ' + hint);
-  assert.equal(editorSourceHint({ editor: false }), null, 'no editor gives null');
-  assert.equal(editorSourceHint({ editor: true }), null, 'editor without a source gives null');
 });
 
 test('DW-1.5 why(): both stderr and stdout tails appear; empty input gives empty string (DEBT -26)', () => {

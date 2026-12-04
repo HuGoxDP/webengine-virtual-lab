@@ -120,7 +120,7 @@ test('runCheck never returns either secret in its result (a check must not print
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'git') return { status: 0, stdout: 'abc1234\n', stderr: '' };
@@ -265,7 +265,7 @@ test('runCheck: a green run walks every step and tears the stack down', async ()
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('psql')) {
@@ -326,7 +326,7 @@ test('runCheck: a failed smoke is a named failure and still tears down', async (
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('psql')) {
@@ -372,7 +372,7 @@ test('runCheck --keep leaves the clone and the stack alone', async () => {
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('up')) return { status: 0, stdout: '', stderr: '' };
@@ -405,7 +405,7 @@ test('runCheck: a failed up still tears down before the clone is removed', async
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('up')) return { status: 1, stdout: '', stderr: 'build failed halfway' };
@@ -439,7 +439,7 @@ test('runCheck: an up that throws (timeout) still tears down', async () => {
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('up')) throw new Error('spawnSync docker ETIMEDOUT');
@@ -507,7 +507,7 @@ test('runCheck: every docker child runs with the compose vars scrubbed from its 
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker') dockerEnvs.push(opts.env ?? null);
@@ -649,7 +649,7 @@ function httpsHarness() {
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker') {
@@ -789,7 +789,7 @@ test('runCheck (plain): the smoke child keeps the http base URL and no TLS overr
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(HERE, '..', '..', '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('psql')) {

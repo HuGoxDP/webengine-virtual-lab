@@ -70,7 +70,7 @@ function harness(overrides = {}) {
     if (cmd === 'git' && args[0] === 'clone') {
       cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), TEMPLATE);
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), TEMPLATE);
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('psql')) {
@@ -90,7 +90,7 @@ function harness(overrides = {}) {
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('logs')) {
-      const envText = readFileSync(path.join(cloneDir, '.env'), 'utf8');
+      const envText = readFileSync(path.join(cloneDir, 'virtual-lab', '.env'), 'utf8');
       const dbPwd = envText.match(/^DB_PASSWORD=(.*)$/m)?.[1] ?? '';
       const adminTok = envText.match(/^ADMIN_TOKEN=(.*)$/m)?.[1] ?? '';
       assert.ok(dbPwd && adminTok, 'the generated .env must hold both secrets');
@@ -214,7 +214,7 @@ test('D7: a failed health dumps the backend tail with both secrets redacted', as
     assert.ok(h.lines.some(l => l.includes('stderr')));
     assert.ok(h.lines.filter(l => l.includes('***')).length >= 3, 'stdout + stderr lines are all redacted');
     // The real generated secrets must not appear in any logged line.
-    const envPath = path.join(h.tmpRoot, 'app', '.env');
+    const envPath = path.join(h.tmpRoot, 'app', 'virtual-lab', '.env');
     if (existsSync(envPath)) {
       const envText = readFileSync(envPath, 'utf8');
       const dbPwd = envText.match(/^DB_PASSWORD=(.*)$/m)?.[1] ?? '';

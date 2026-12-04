@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 import {
-  COMPOSE_INTERPOLATED, composeArgs, defaultEditorSource, manualTeardownCommand, parseArgs,
+  COMPOSE_INTERPOLATED, composeArgs, manualTeardownCommand, parseArgs,
   PROJECT, runCheck, teardownCommands,
 } from '../selfhost-check.mjs';
 
@@ -28,10 +28,10 @@ const GREEN_STEPS = [
   'lock', 'port', 'clone', 'env', 'up', 'healthy', 'backup', 'backup marker', 'restore', 'e2e deps', 'e2e browser', 'smoke',
 ];
 const EDITOR_STEPS = [
-  'lock', 'port', 'editor-source', 'clone', 'env', 'up', 'healthy', 'editor', 'backup', 'backup marker', 'restore', 'e2e deps', 'e2e browser', 'smoke',
+  'lock', 'port', 'clone', 'env', 'up', 'healthy', 'editor', 'backup', 'backup marker', 'restore', 'e2e deps', 'e2e browser', 'smoke',
 ];
 const HTTPS_EDITOR_STEPS = [
-  'lock', 'port', 'editor-source', 'clone', 'env', 'up', 'healthy', 'https', 'editor', 'backup', 'backup marker', 'restore', 'e2e deps', 'e2e browser', 'smoke',
+  'lock', 'port', 'clone', 'env', 'up', 'healthy', 'https', 'editor', 'backup', 'backup marker', 'restore', 'e2e deps', 'e2e browser', 'smoke',
 ];
 const EDITOR_FILES = ['docker-compose.editor.yml', 'docker-compose.selfcheck-editor.yml'];
 
@@ -71,13 +71,6 @@ function makeBackup(dir) {
   return dir;
 }
 
-/** A fake editor checkout: a directory that really contains a Dockerfile. */
-function makeEditorSource(root) {
-  const dir = mkdtempSync(path.join(root, 'vl-editor-src-'));
-  writeFileSync(path.join(dir, 'Dockerfile'), 'FROM node:20-alpine\n');
-  return dir;
-}
-
 /**
  * A full green-run harness (the shape of selfhost-teardown-report.test.mjs)
  * plus: captured child env, captured probe URLs, sleep calls, and an editor
@@ -86,8 +79,6 @@ function makeEditorSource(root) {
 function harness(overrides = {}) {
   const lock = mkdtempSync(path.join(os.tmpdir(), 'vl-lock-'));
   const tmpRoot = mkdtempSync(path.join(os.tmpdir(), 'vl-tmp-'));
-  const editorRoot = mkdtempSync(path.join(os.tmpdir(), 'vl-editors-'));
-  const editorSource = makeEditorSource(editorRoot);
   const lines = [];
   const seen = [];
   const probeUrls = [];
@@ -108,7 +99,7 @@ function harness(overrides = {}) {
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), TEMPLATE);
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), TEMPLATE);
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('psql')) {
@@ -170,9 +161,8 @@ function harness(overrides = {}) {
   const cleanup = () => {
     rmSync(lock, { recursive: true, force: true });
     rmSync(tmpRoot, { recursive: true, force: true });
-    rmSync(editorRoot, { recursive: true, force: true });
   };
-  return { lock, tmpRoot, editorRoot, editorSource, lines, seen, probeUrls, sleeps, exec, probe, log, run, cleanup };
+  return { lock, tmpRoot, lines, seen, probeUrls, sleeps, exec, probe, log, run, cleanup };
 }
 
 /** The index where the two editor -f files occur adjacently, or -1. */
@@ -183,14 +173,10 @@ function editorFilesIndex(argv) {
 
 // ---- DW-4.5: parseArgs ----
 
-test('DW-4.5: --editor and --editor-source add keys only when their flags are given', () => {
+test('DW-4.5: --editor adds its key only when the flag is given', () => {
   assert.deepEqual(parseArgs(['--editor']), { ...DEFAULTS, editor: true });
-  assert.deepEqual(parseArgs(['--editor', '--editor-source', 'D:/editor']), {
-    ...DEFAULTS, editor: true, editorSource: 'D:/editor',
-  });
   assert.equal(Object.hasOwn(parseArgs([]), 'editor'), false);
-  assert.throws(() => parseArgs(['--editor-source']), /needs a value/);
-  assert.throws(() => parseArgs(['--editor-source', '--editor']), /needs a value/);
+  assert.throws(() => parseArgs(['--editor-source', 'D:/editor']), /unknown argument/);
 });
 
 // ---- DW-4.4: the no-flag run is unchanged ----
@@ -211,7 +197,6 @@ test('DW-4.4: editor off keeps every default shape deep-equal to today', async (
     const result = await h.run();
     assert.equal(result.ok, true, `failed at ${result.failed}`);
     assert.deepEqual(result.steps.map(s => s.name), GREEN_STEPS);
-    assert.ok(!h.seen.some(c => c.env && Object.hasOwn(c.env, 'SELFCHECK_EDITOR_SOURCE')));
     assert.ok(!h.probeUrls.some(u => u.endsWith('/editor/')));
   } finally { h.cleanup(); }
 });
@@ -237,7 +222,7 @@ test('DW-4.1: editor -f pair in up/down, VLCheckEditor in update, VLCheck names 
 
   const h = harness();
   try {
-    const result = await h.run({ editor: true, editorSource: h.editorSource, editorTimeoutMs: 2500 });
+    const result = await h.run({ editor: true, editorTimeoutMs: 2500 });
     assert.equal(result.ok, true, `failed at ${result.failed}`);
     const upLine = h.seen.find(c => c.cmd === 'docker' && c.args.includes('up'));
     const downLine = h.seen.find(c => c.cmd === 'docker' && c.args.includes('down'));
@@ -246,39 +231,12 @@ test('DW-4.1: editor -f pair in up/down, VLCheckEditor in update, VLCheck names 
   } finally { h.cleanup(); }
 });
 
-// ---- DW-4.2: a bad editor source refuses before the clone ----
-
-test('DW-4.2: a missing editor source directory fails named before clone/up', async () => {
-  const h = harness();
-  try {
-    const missing = path.join(h.editorRoot, 'no-such-editor-checkout');
-    const result = await h.run({ editor: true, editorSource: missing, editorTimeoutMs: 2500 });
-    assert.equal(result.ok, false);
-    assert.equal(result.failed, 'editor-source');
-    assert.deepEqual(result.steps.map(s => s.name), ['lock', 'port', 'editor-source']);
-    assert.ok(result.steps[2].detail.includes(missing), result.steps[2].detail);
-    assert.ok(!h.seen.some(c => c.line.startsWith('git clone')), 'nothing was cloned');
-    assert.ok(!h.seen.some(c => c.line.includes(' up -d ')), 'no compose up');
-  } finally { h.cleanup(); }
-});
-
-test('DW-4.2: a directory without a Dockerfile is the same named refusal', async () => {
-  const h = harness();
-  try {
-    const empty = mkdtempSync(path.join(h.editorRoot, 'vl-no-dockerfile-'));
-    const result = await h.run({ editor: true, editorSource: empty, editorTimeoutMs: 2500 });
-    assert.equal(result.failed, 'editor-source');
-    assert.ok(result.steps.find(s => s.name === 'editor-source').detail.includes(empty));
-    assert.ok(!h.seen.some(c => c.line.includes(' up -d ')), 'no compose up');
-  } finally { h.cleanup(); }
-});
-
 // ---- DW-4.3: /editor/ that never answers 2xx ----
 
 test('DW-4.3: a non-2xx /editor/ for the whole window fails named and tears down', async () => {
   const h = harness({ editorAnswer: 'fail' });
   try {
-    const result = await h.run({ editor: true, editorSource: h.editorSource, editorTimeoutMs: 2500 });
+    const result = await h.run({ editor: true, editorTimeoutMs: 2500 });
     assert.equal(result.ok, false);
     assert.equal(result.failed, 'editor');
     const editorStep = result.steps.find(s => s.name === 'editor');
@@ -293,21 +251,17 @@ test('DW-4.3: a non-2xx /editor/ for the whole window fails named and tears down
 
 // ---- DW-4.6: ordering, default source, env, https together ----
 
-test('DW-4.6: a green editor run puts editor-source after port and editor after healthy', async () => {
+test('DW-4.6: a green editor run puts editor after healthy and sets no editor env', async () => {
   const h = harness();
   try {
-    const result = await h.run({ editor: true, editorSource: h.editorSource, editorTimeoutMs: 2500 });
+    const result = await h.run({ editor: true, editorTimeoutMs: 2500 });
     assert.equal(result.ok, true, `failed at ${result.failed}`);
     assert.deepEqual(result.steps.map(s => s.name), EDITOR_STEPS);
-    assert.equal(result.steps[2].name, 'editor-source');
-    assert.equal(result.steps[2].detail, h.editorSource);
     assert.ok(result.steps.find(s => s.name === 'env').ok, 'the env step still counts 4 keys');
-    assert.ok(COMPOSE_INTERPOLATED.includes('SELFCHECK_EDITOR_SOURCE'));
-
-    const dockerCalls = h.seen.filter(c => c.cmd === 'docker');
-    assert.ok(dockerCalls.length > 0);
-    for (const call of dockerCalls) {
-      assert.equal(call.env?.SELFCHECK_EDITOR_SOURCE, h.editorSource, call.line);
+    assert.ok(!COMPOSE_INTERPOLATED.includes('SELFCHECK_EDITOR_SOURCE'));
+    for (const call of h.seen.filter(c => c.cmd === 'docker')) {
+      assert.equal(Object.hasOwn(call.env ?? {}, 'SELFCHECK_EDITOR_SOURCE'), false, call.line);
+      assert.ok(call.line.includes(' -p vl-selfcheck ') || !call.line.startsWith('docker compose'), call.line);
     }
     const npmCalls = h.seen.filter(c => c.cmd === 'npm' || c.cmd === 'npx');
     assert.ok(npmCalls.length > 0);
@@ -317,33 +271,10 @@ test('DW-4.6: a green editor run puts editor-source after port and editor after 
   } finally { h.cleanup(); }
 });
 
-test('DW-4.6: the default source is the sibling of a local source, else of this repo', async () => {
-  const layout = mkdtempSync(path.join(os.tmpdir(), 'vl-layout-'));
-  try {
-    const source = path.join(layout, 'work', 'repo');
-    mkdirSync(source, { recursive: true });
-    const expected = path.resolve(source, '../WebEngineTSEditor');
-    assert.equal(defaultEditorSource(source), path.resolve(source, '../WebEngineTSEditor'));
-    assert.equal(defaultEditorSource('https://example.invalid/repo.git'), path.resolve(REPO_ROOT, '../WebEngineTSEditor'));
-
-    // makeEditorSource creates a random dir; the resolved default must be the
-    // exact `<source>/../WebEngineTSEditor` path, so create that one too.
-    mkdirSync(expected, { recursive: true });
-    writeFileSync(path.join(expected, 'Dockerfile'), 'FROM node:20-alpine\n');
-    const h = harness();
-    try {
-      const result = await h.run({ source, editor: true, editorTimeoutMs: 2500 });
-      assert.equal(result.ok, true, `failed at ${result.failed}`);
-      assert.equal(result.steps.find(s => s.name === 'editor-source').detail, expected);
-      assert.equal(h.seen.find(c => c.cmd === 'docker').env.SELFCHECK_EDITOR_SOURCE, expected);
-    } finally { h.cleanup(); }
-  } finally { rmSync(layout, { recursive: true, force: true }); }
-});
-
 test('DW-4.6: https + editor keeps https last among the overlays and before editor', async () => {
   const h = harness();
   try {
-    const result = await h.run({ https: true, editor: true, editorSource: h.editorSource, editorTimeoutMs: 2500 });
+    const result = await h.run({ https: true, editor: true, editorTimeoutMs: 2500 });
     assert.equal(result.ok, true, `failed at ${result.failed}: ${JSON.stringify(result.steps.filter(s => !s.ok))}`);
     assert.deepEqual(result.steps.map(s => s.name), HTTPS_EDITOR_STEPS);
     assert.ok(result.steps.find(s => s.name === 'env').detail.includes('HTTPS_PORT'), 'env still owns 5 keys');
@@ -374,7 +305,7 @@ test('DW-4.6: https + editor keeps https last among the overlays and before edit
 test('DW-4.3: the editor probe retries until a 2xx instead of failing on the first answer', async () => {
   const h = harness({ editorAnswer: 'recover' });
   try {
-    const result = await h.run({ editor: true, editorSource: h.editorSource, editorTimeoutMs: 2500 });
+    const result = await h.run({ editor: true, editorTimeoutMs: 2500 });
     assert.equal(result.ok, true, `failed at ${result.failed}`);
     assert.equal(result.steps.find(s => s.name === 'editor').ok, true);
     assert.equal(h.probeUrls.filter(u => u.endsWith('/editor/')).length, 2);

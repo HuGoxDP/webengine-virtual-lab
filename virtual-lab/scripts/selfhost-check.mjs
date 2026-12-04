@@ -35,7 +35,13 @@ import { fileURLToPath } from 'node:url';
 import { newestBackup, verifyBackupStream, VERIFIED_MARKER } from './lib/verify-backup.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(HERE, '..');
+// The platform lives in <repo>/virtual-lab of the monorepo; the git toplevel is what gets cloned.
+const APP_DIR = 'virtual-lab';
+const APP_ROOT = path.resolve(HERE, '..');
+const REPO_ROOT = (() => {
+  const r = spawnSync('git', ['-C', APP_ROOT, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  return r.status === 0 && r.stdout.trim() ? path.resolve(r.stdout.trim()) : path.resolve(APP_ROOT, '..');
+})();
 
 /** Default spare port: 8044/8045 are the lab stack, 8046 the editor-csp harness, 8047/8049 the OPS1 rehearsal, 3998 scratch TLS. */
 export const DEFAULT_PORT = 8051;
@@ -50,17 +56,14 @@ Docker Compose on a spare port, waits until it is healthy, takes and verifies on
 backup, runs the e2e smoke against it, then tears it down.
 
   --ref <name>           git ref to clone (default: main)
-  --source <dir|url>     clone source (default: this checkout)
+  --source <dir|url>     clone source: the monorepo (default: the git checkout this script lives in)
   --frontend-port <n>    host port for the check's stack (default: ${DEFAULT_PORT})
   --https                also publish the TLS listener (docker-compose.https.yml,
                          host port 8443), prove the redirect + HSTS, smoke over TLS
   --editor               also build and start the scenario editor at /editor/ and
                          prove it answers (docker-compose.editor.yml +
-                         docker-compose.selfcheck-editor.yml)
-  --editor-source <dir>  the editor's build context (Dockerfile in its root);
-                         default: <source>/../WebEngineTSEditor (for a URL
-                         source, the checkout that runs the script); pass
-                         --editor-source if your layout differs
+                         docker-compose.selfcheck-editor.yml); the editor is
+                         built from the clone itself
   --lock <dir>           required: a held lock directory, e.g. .workers/locks/vl-db.lock
   --keep                 leave the temp clone and its stack on disk for inspection
   --verify-in-container  verify the backup inside the backup container (verify-backup.mjs --newest /backups) instead of on the host; the cloned --ref must ship the verifier in its backup image
@@ -95,7 +98,6 @@ export function parseArgs(argv) {
     // R3: the editor keys appear only when their flag is given — a run without
     // them must keep parseArgs' output byte-for-byte (including its key set).
     else if (arg === '--editor') out.editor = true;
-    else if (arg === '--editor-source') { out.editorSource = need(arg, i); i += 1; }
     else if (arg === '--ref') { out.ref = need(arg, i); i += 1; }
     else if (arg === '--source') { out.source = need(arg, i); i += 1; }
     else if (arg === '--frontend-port') {
@@ -106,9 +108,6 @@ export function parseArgs(argv) {
     } else if (arg === '--lock') { out.lock = need(arg, i); i += 1; }
     else throw new Error(`unknown argument "${arg}" (see --help)`);
   }
-  // HO1l D4: --editor-source without --editor is a refusal — the value would be
-  // silently ignored (research -52).
-  if (out.editorSource !== undefined && !out.editor) throw new Error('--editor-source needs --editor');
   return out;
 }
 
@@ -212,7 +211,7 @@ export const COMPOSE_INTERPOLATED = [
   'DB_HOST', 'DB_NAME', 'DB_PASSWORD', 'DB_PORT', 'DB_USER', 'FRONTEND_PORT',
   'HTTPS_PORT', 'HTTPS_REDIRECT_PORT',
   'LTI_FRAME_ANCESTORS', 'LTI_PUBLIC_URL', 'LTI_REGISTRATION_SECRET',
-  'MAX_ARCHIVE_ENTRIES', 'MAX_ENTRY_BYTES', 'REQUIRE_HTTPS', 'SELFCHECK_EDITOR_SOURCE', 'TRUST_PROXY',
+  'MAX_ARCHIVE_ENTRIES', 'MAX_ENTRY_BYTES', 'REQUIRE_HTTPS', 'TRUST_PROXY',
 ];
 
 /**
@@ -481,29 +480,6 @@ async function waitEditor(probe, { baseUrl, timeoutMs = 60_000, sleep = undefine
   return { ok: false, reason: signal?.aborted ? 'interrupted' : last, waitedMs: Date.now() - started };
 }
 
-/** True only for an existing directory; a race or a bad path is not an exception. */
-function isDirectory(dir) {
-  try { return statSync(dir).isDirectory(); } catch { return false; }
-}
-
-/** True only for an existing regular file (a directory named Dockerfile is not one). */
-function isFile(file) {
-  try { return statSync(file).isFile(); } catch { return false; }
-}
-
-/**
- * R3 D13: the editor lives in a sibling checkout of the repo being checked.
- * A URL source has no sibling directories, so fall back to the checkout that
- * runs the script. An explicitly passed `--editor-source` always wins.
- *
- * @param {string} source
- * @returns {string} absolute build-context path
- */
-export function defaultEditorSource(source) {
-  const base = isDirectory(source) ? source : REPO_ROOT;
-  return path.resolve(base, '../WebEngineTSEditor');
-}
-
 /**
  * HO1d D5: the one command that cleans up a kept or abandoned check stack by
  * hand — the same project name and the same `-f` files as the `up` (https
@@ -535,21 +511,6 @@ export function manualTeardownCommand({ https = false, editor = false, cloneDir 
 export function interruptMessage({ cloneDir, upStarted = false, https = false, editor = false }) {
   if (upStarted) return manualTeardownCommand({ https, editor, cloneDir });
   return `nothing was started; delete the temporary folder ${path.dirname(cloneDir)} (the clone is ${cloneDir})`;
-}
-
-/**
- * -45: `SELFCHECK_EDITOR_SOURCE` is a compose interpolation, not a `.env` key —
- * the check sets it in the scrubbed docker env, but an admin cleaning up by
- * hand does not. This one line tells them which env var to export and what
- * value to give it. Pure: no filesystem. `manualTeardownCommand` is pinned by
- * existing tests (HO1j equality), so the hint is a separate log line.
- *
- * @param {{editor?: boolean, editorSource?: string|null}} opts
- * @returns {string|null} the hint line, or null when not in editor mode
- */
-export function editorSourceHint({ editor = false, editorSource = null } = {}) {
-  if (!editor || !editorSource) return null;
-  return `SELFCHECK_EDITOR_SOURCE must be set to ${editorSource} in the shell before this command`;
 }
 
 /**
@@ -736,7 +697,6 @@ export async function runCheck({
   removeDir = (dir) => rmSync(dir, { recursive: true, force: true }),
   // R3: both default to off/no-key so a run without the new flags is today's run.
   editor = false,
-  editorSource = null,
   editorTimeoutMs = 60_000,
   // HO1b2: the in-image verifier is opt-in; an omitted/false option is today's
   // host verification (U-8).
@@ -754,7 +714,6 @@ export async function runCheck({
   // R3: the teardown children need the same editor interpolation as `up`, so
   // the scrubbed docker env lives here rather than inside the `run` block.
   let dockerEnv = null;
-  let resolvedEditorSource = null;
 
   // HO1d D3: yield to the event loop, then check the abort. The runner stays
   // synchronous (spawnSync); this yield is what lets a Ctrl+C — which reaches
@@ -782,7 +741,7 @@ export async function runCheck({
     // vlcheck_pgdata that poisons the next run. It runs BEFORE the clone is
     // removed: `down` needs the compose files inside it. `--keep` skips both.
     if (workdir && !keep) {
-      const cloneDir = path.join(workdir, 'app');
+      const cloneDir = path.join(workdir, 'app', APP_DIR);
       let teardownFailed = null;
       // HO1f3: a failed `down` leaves the stack running, so the clone must
       // survive — the `cd <workdir>/app` in the manual command needs it.
@@ -828,10 +787,6 @@ export async function runCheck({
         // D6: print the manual command so the admin knows what to clean up.
         if (upAttempted) {
           log(`  --   clean up by hand: ${manualTeardownCommand({ https, editor, cloneDir })}`);
-          // -45: in editor mode the manual command's SELFCHECK_EDITOR_SOURCE is
-          // a compose var the admin's shell does not have — name it.
-          const hint = editorSourceHint({ editor, editorSource: resolvedEditorSource });
-          if (hint) log(`  --   ${hint}`);
         }
       } else {
         log('  ok   teardown');
@@ -842,9 +797,7 @@ export async function runCheck({
       // admin gets the exact command to clean the kept stack up by hand.
       // Only when `up` was attempted: before that there is no stack.
       if (upAttempted && signal?.aborted) {
-        log(`  --   clean up by hand: ${manualTeardownCommand({ https, editor, cloneDir: path.join(workdir, 'app') })}`);
-        const hint = editorSourceHint({ editor, editorSource: resolvedEditorSource });
-        if (hint) log(`  --   ${hint}`);
+        log(`  --   clean up by hand: ${manualTeardownCommand({ https, editor, cloneDir: path.join(workdir, 'app', APP_DIR) })}`);
       }
     }
     return result;
@@ -870,22 +823,6 @@ export async function runCheck({
       if (busy.length) { step('port', false, `${busy.join(', ')} in use`); result = { ok: false, steps, failed: 'port' }; break run; }
       step('port', true, https ? `${port}, ${httpsPort} (https)` : String(port));
 
-      // R3 D13: the editor's build context is checked BEFORE the clone. A path
-      // that is not a directory with a Dockerfile is a named refusal, not a
-      // Docker build error minutes into `up`. An explicit --editor-source wins;
-      // otherwise use the sibling of the local source (of this repo when
-      // --source is a URL, which has no siblings).
-      resolvedEditorSource = editor
-        ? (editorSource ? path.resolve(editorSource) : defaultEditorSource(source))
-        : null;
-      if (editor) {
-        const given = editorSource ?? '(default sibling checkout)';
-        if (!isDirectory(resolvedEditorSource) || !isFile(path.join(resolvedEditorSource, 'Dockerfile'))) {
-          step('editor-source', false, `editor source ${given} (resolved ${resolvedEditorSource}) is not a directory containing a Dockerfile`);
-          result = { ok: false, steps, failed: 'editor-source' }; break run;
-        }
-        step('editor-source', true, resolvedEditorSource);
-      }
       // HO1d review item 3: the lock/port probes are async; an abort that lands
       // during them must be observed before the clone begins.
       if (await checkpoint()) { result = interrupted(); break run; }
@@ -893,16 +830,22 @@ export async function runCheck({
       // 3. The clone: the default branch as this checkout has it (D5), so the check
       //    proves committed state and never depends on the network being up.
       workdir = mkdtempSync(path.join(tmpRoot, 'vl-selfcheck-'));
-      const cloneDir = path.join(workdir, 'app');
-      const clone = git('git', ['clone', '--quiet', '--depth', '1', '--branch', ref, source, cloneDir]);
+      // The clone is the monorepo root; compose and the e2e run in its virtual-lab/ folder.
+      const repoDir = path.join(workdir, 'app');
+      const cloneDir = path.join(repoDir, APP_DIR);
+      const clone = git('git', ['clone', '--quiet', '--depth', '1', '--branch', ref, source, repoDir]);
       if (clone.status !== 0) {
         step('clone', false, (clone.stderr || clone.error?.message || '').trim().slice(0, 200));
         // AC-12: an interrupted clone is the interruption, not a clone failure.
         if (await checkpoint()) { result = interrupted(); break run; }
         result = { ok: false, steps, failed: 'clone' }; break run;
       }
-      const sha = git('git', ['-C', cloneDir, 'rev-parse', '--short', 'HEAD']);
+      const sha = git('git', ['-C', repoDir, 'rev-parse', '--short', 'HEAD']);
       step('clone', true, `${ref}@${(sha.stdout || '').trim()}`);
+      if (!existsSync(path.join(cloneDir, '.env.example'))) {
+        step('clone layout', false, `${APP_DIR}/.env.example is missing: --source must be the monorepo`);
+        result = { ok: false, steps, failed: 'clone layout' }; break run;
+      }
       if (await checkpoint()) { result = interrupted(); break run; }
 
       // 4. The `.env` an admin writes by hand, written here with generated secrets.
@@ -920,11 +863,6 @@ export async function runCheck({
       // gives exported vars precedence, so every docker child runs with them
       // scrubbed (the explicit `-e` flags on `run` still apply).
       dockerEnv = scrubComposeEnv(process.env);
-      // R3 D11: the editor source is a compose interpolation, NOT a `.env` key —
-      // the env step's 4/5-key count stays as it is. Set it AFTER the scrub and
-      // only in editor mode: a plain run's docker children see no editor var,
-      // even if the caller happened to export one.
-      if (editor) dockerEnv.SELFCHECK_EDITOR_SOURCE = resolvedEditorSource;
       // D7: log the backend tail line by line, replacing both generated secrets.
       const dbPwd = text.match(/^DB_PASSWORD=(.*)$/m)?.[1];
       const adminTok = text.match(/^ADMIN_TOKEN=(.*)$/m)?.[1];
@@ -1185,7 +1123,7 @@ if (isMain) {
   });
   const result = await runCheck({
     ref: opts.ref, source: opts.source ?? REPO_ROOT, port: opts.port, https: opts.https, lock: opts.lock, keep: opts.keep,
-    editor: opts.editor, editorSource: opts.editorSource,
+    editor: opts.editor,
     verifyInContainer: opts.verifyInContainer === true,
     signal: controller.signal,
     // HO1j D4: the clone target is set BEFORE the clone child runs, not when

@@ -5,40 +5,17 @@ import { readFileSync } from 'node:fs';
 import { parseArgs, USAGE, containerVerifyArgs, waitHealthy, judgeHealth } from '../selfhost-check.mjs';
 
 // ---------------------------------------------------------------------------
-// DW-2.1: parseArgs — --editor-source without --editor is refused (-52)
+// DW-2.1: --editor-source is gone: the editor builds from the monorepo clone
 // ---------------------------------------------------------------------------
-test('DW-2.1 --editor-source without --editor throws /needs --editor/ (DEBT -52)', () => {
-  assert.throws(
-    () => parseArgs(['--editor-source', 'D:/e']),
-    /needs --editor/,
-    '--editor-source alone must be refused',
-  );
+test('DW-2.1 --editor-source is an unknown argument; --editor needs no source', () => {
+  assert.throws(() => parseArgs(['--editor', '--editor-source', 'D:/e']), /unknown argument/);
+  assert.equal(parseArgs(['--editor']).editor, true);
 });
 
-test('DW-2.1b --editor --editor-source d (and reversed order) both parse fine (DEBT -52)', () => {
-  const a = parseArgs(['--editor', '--editor-source', 'D:/e']);
-  assert.equal(a.editor, true);
-  assert.equal(a.editorSource, 'D:/e');
-
-  const b = parseArgs(['--editor-source', 'D:/e', '--editor']);
-  assert.equal(b.editor, true);
-  assert.equal(b.editorSource, 'D:/e');
-});
-
-test('DW-2.1c --editor-source last with no value still throws "needs a value" (DEBT -52)', () => {
-  assert.throws(
-    () => parseArgs(['--editor', '--editor-source']),
-    /needs a value/,
-    'missing value must win over the editor guard',
-  );
-});
-
-// ---------------------------------------------------------------------------
-// DW-2.2: USAGE text states the real default, not "sibling" (-56)
-// ---------------------------------------------------------------------------
-test('DW-2.2 USAGE names the real default path and not "sibling" (DEBT -56)', () => {
-  assert.ok(USAGE.includes('../WebEngineTSEditor'), 'USAGE must contain ../WebEngineTSEditor');
+test('DW-2.2 USAGE describes the monorepo clone and has no editor-source flag', () => {
+  assert.ok(!USAGE.includes('--editor-source'), 'USAGE must not mention --editor-source');
   assert.ok(!USAGE.includes('sibling'), 'USAGE must not say "sibling"');
+  assert.ok(USAGE.includes('built from the clone itself'));
 });
 
 // ---------------------------------------------------------------------------

@@ -159,7 +159,7 @@ function harness(failAt, failure) {
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (failAt(cmd, args)) return failure;

@@ -68,7 +68,7 @@ function harness(overrides = {}) {
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), TEMPLATE);
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), TEMPLATE);
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('psql')) {
@@ -134,7 +134,7 @@ test('HO1f3: a failed down keeps the clone and prints `kept` before the manual c
     // The `cd <workdir>/app` in the printed command must actually exist.
     assert.ok(existsSync(cloneDir), `the kept clone dir must exist: ${cloneDir}`);
 
-    const workdir = path.dirname(cloneDir);
+    const workdir = path.dirname(path.dirname(cloneDir));
     assert.ok(h.lines.includes(`  --   kept ${workdir}`), `a kept line naming ${workdir} was logged`);
 
     const keptIdx = h.lines.indexOf(`  --   kept ${workdir}`);

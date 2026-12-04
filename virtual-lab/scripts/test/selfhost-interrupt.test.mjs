@@ -75,7 +75,7 @@ function harness({ onCall = () => {} } = {}) {
     if (cmd === 'git' && args[0] === 'clone') {
       const cloneDir = args[args.length - 1];
       mkdirSync(cloneDir, { recursive: true });
-      writeFileSync(path.join(cloneDir, '.env.example'), readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8'));
+      mkdirSync(path.join(cloneDir, 'virtual-lab'), { recursive: true }); writeFileSync(path.join(cloneDir, 'virtual-lab', '.env.example'), readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8'));
       return { status: 0, stdout: '', stderr: '' };
     }
     if (cmd === 'docker' && args.includes('psql')) {
@@ -447,7 +447,7 @@ test('runCheck: keep + abort - no teardown ran, the kept dir survives, the manua
     assert.ok(!h.seen.some(l => l.includes('down -v') || l.startsWith('docker update')), '--keep must win: nothing torn down');
     const kept = readdirSync(h.tmpRoot);
     assert.equal(kept.length, 1, 'the kept dir survives');
-    const cloneDir = path.join(h.tmpRoot, kept[0], 'app');
+    const cloneDir = path.join(h.tmpRoot, kept[0], 'app', 'virtual-lab');
     const expected = manualTeardownCommand({ https: false, cloneDir });
     assert.ok(h.lines.includes(`  --   clean up by hand: ${expected}`), `a logged line must carry the manual command:\n${h.lines.join('\n')}`);
     assert.ok(expected.includes('docker compose -p vl-selfcheck'));
@@ -468,7 +468,7 @@ test('runCheck: keep + abort in https mode logs the command WITH the https overl
     });
     assert.equal(result.failed, 'interrupted');
     const kept = readdirSync(h.tmpRoot);
-    const expected = manualTeardownCommand({ https: true, cloneDir: path.join(h.tmpRoot, kept[0], 'app') });
+    const expected = manualTeardownCommand({ https: true, cloneDir: path.join(h.tmpRoot, kept[0], 'app', 'virtual-lab') });
     assert.ok(h.lines.includes(`  --   clean up by hand: ${expected}`));
     assert.ok(expected.includes('docker-compose.https.yml'));
     assert.ok(!h.seen.some(l => l.includes('down -v')));
