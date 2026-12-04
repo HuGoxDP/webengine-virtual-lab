@@ -13,7 +13,7 @@ import { AdminScenario } from '../../../models/scenario.model';
 import { AdminService } from '../../../services/admin.service';
 import { PLAYER_HOST_FACTORY } from '../../../player/player-config';
 import { ToastService } from '../../../ui/toast/toast.service';
-import { adminRow, settle, settleTasks, versionRow } from '../admin-testing';
+import { adminRow, settle, versionRow } from '../admin-testing';
 import { ScenarioChecksComponent } from './scenario-checks.component';
 
 const GIB = 1024 ** 3;
@@ -180,7 +180,7 @@ describe('ScenarioChecksComponent', () => {
     async function start(role: AdminRole = 'moderator', current = versionRow(1, 'current')): Promise<void> {
       await open(role, [current]);
       runButton().click();
-      await settleTasks(fixture, 12);
+      await settle(fixture, 12);
     }
     async function answerSave(body: unknown, answer: object): Promise<void> {
       const req = http.expectOne(SAVE);
@@ -209,7 +209,7 @@ describe('ScenarioChecksComponent', () => {
       expect(ran).toEqual([current]);
       await settle(fixture, 12);
       expect(fetch).toHaveBeenCalledWith(current.url, expect.anything());
-      expect(host.load).toHaveBeenCalledWith({ kind: 'blob', blob: expect.any(Blob) }, { diag: false });
+      expect(host.load).toHaveBeenCalledWith({ kind: 'blob', blob: expect.objectContaining({ size: expect.any(Number), type: expect.any(String) }) }, { diag: false });
       expect(host.measure).toHaveBeenCalledWith(10);
       await answerSave(
         { ...METRICS, userAgent: UA() },

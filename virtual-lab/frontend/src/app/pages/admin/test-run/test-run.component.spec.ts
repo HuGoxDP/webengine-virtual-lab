@@ -7,7 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { TestRun } from '../../../models/admin.model';
 import { PLAYER_HOST_FACTORY } from '../../../player/player-config';
-import { settle, settleTasks } from '../admin-testing';
+import { settle } from '../admin-testing';
 import { TestRunComponent } from './test-run.component';
 
 const METRICS = { timeToFirstFrameMs: 1200, avgFps: 60, gpuMemoryBytes: 1000, consoleErrors: 2, engineBuild: 'b1' };
@@ -39,9 +39,9 @@ describe('TestRunComponent', () => {
 
   it('DW-7.5 downloads the archive, runs it in the player, measures 10 s and emits the report once', async () => {
     setup();
-    await settleTasks(fixture, 12);
+    await settle(fixture, 12);
     expect(fetch).toHaveBeenCalledWith('/scenarios/abc.zip', expect.objectContaining({ signal: expect.anything() }));
-    expect(host.load).toHaveBeenCalledWith({ kind: 'blob', blob: expect.any(Blob) }, { diag: false });
+    expect(host.load).toHaveBeenCalledWith({ kind: 'blob', blob: expect.objectContaining({ size: expect.any(Number), type: expect.any(String) }) }, { diag: false });
     expect(host.measure).toHaveBeenCalledWith(10);
     expect(finished).toHaveLength(1);
     expect(finished[0]).toMatchObject({ timeToFirstFrameMs: 1200, avgFps: 60, consoleErrors: 2, engineBuild: 'b1' });
@@ -52,14 +52,14 @@ describe('TestRunComponent', () => {
   it('says what it is doing while it waits', async () => {
     setup({ measure: vi.fn().mockReturnValue(new Promise(() => undefined)) });
     expect(status()).toContain('Завантаження');
-    await settleTasks(fixture, 12);
+    await settle(fixture, 12);
     expect(status()).toContain('Вимірювання');
     expect(finished).toHaveLength(0);
   });
 
   it('DW-7.5 an archive that answers 404 is reported as an error and no player is made', async () => {
     setup({}, new Response('', { status: 404 }));
-    await settleTasks(fixture, 12);
+    await settle(fixture, 12);
     expect(finished).toHaveLength(1);
     expect(finished[0].error).toContain('404');
     expect(finished[0].avgFps).toBeUndefined();
@@ -68,7 +68,7 @@ describe('TestRunComponent', () => {
 
   it('DW-7.5 a player that fails to load is reported as an error and still disposed', async () => {
     setup({ load: vi.fn().mockRejectedValue(new Error('boom')) });
-    await settleTasks(fixture, 12);
+    await settle(fixture, 12);
     expect(finished).toEqual([expect.objectContaining({ error: 'boom' })]);
     expect(host.measure).not.toHaveBeenCalled();
     expect(host.dispose).toHaveBeenCalled();
@@ -76,13 +76,13 @@ describe('TestRunComponent', () => {
 
   it('a rejection that is not an Error is still reported as text', async () => {
     setup({ load: vi.fn().mockRejectedValue('plain') });
-    await settleTasks(fixture, 12);
+    await settle(fixture, 12);
     expect(finished[0].error).toBe('plain');
   });
 
   it('cancel disposes the host, emits cancelled once and never emits a report', async () => {
     setup({ measure: vi.fn().mockReturnValue(new Promise(() => undefined)) });
-    await settleTasks(fixture, 12);
+    await settle(fixture, 12);
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-action="cancel-run"]')!.click();
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-action="cancel-run"]')!.click();
     await settle(fixture, 4);
@@ -94,14 +94,14 @@ describe('TestRunComponent', () => {
   it('cancelling during the download aborts it and starts no player', async () => {
     setup();
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-action="cancel-run"]')!.click();
-    await settleTasks(fixture, 12);
+    await settle(fixture, 12);
     expect(made).toBe(0);
     expect(finished).toHaveLength(0);
   });
 
   it('destroying the component mid-run disposes the host and emits nothing', async () => {
     setup({ measure: vi.fn().mockReturnValue(new Promise(() => undefined)) });
-    await settleTasks(fixture, 12);
+    await settle(fixture, 12);
     fixture.destroy();
     expect(host.dispose).toHaveBeenCalled();
     expect(finished).toHaveLength(0);
