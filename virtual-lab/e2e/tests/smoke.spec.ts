@@ -10,12 +10,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
-// The engine version the frontend depends on, read from the release URL in
-// frontend/package.json (A10) — the same dynamic pin the main suite uses, so
-// moving the dependency to a new tag never leaves this literal behind.
-const frontendPkg = JSON.parse(readFileSync(path.resolve('..', 'frontend', 'package.json'), 'utf8'));
-const engineVersion = /WebEngineTS-(\d[^/]*)\.tgz/.exec(frontendPkg.dependencies.WebEngineTS)?.[1];
-if (!engineVersion) throw new Error(`cannot read the engine version from ${frontendPkg.dependencies.WebEngineTS}`);
+// The image compiles the engine from the monorepo's WebEngineTS/ source, so its version is the one served.
+const enginePkgPath = path.resolve('..', '..', 'WebEngineTS', 'package.json');
+const engineVersion = JSON.parse(readFileSync(enginePkgPath, 'utf8')).version;
+if (!engineVersion) throw new Error(`cannot read the engine version from ${enginePkgPath}`);
 
 test.describe('fresh-install smoke', () => {
   test('1. /api/health answers ok with the database connected and a build identity', async ({ request }) => {
