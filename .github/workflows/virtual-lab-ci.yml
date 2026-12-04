@@ -66,6 +66,8 @@ jobs:
           DB_USER: test_user
           DB_PASSWORD: test_password
           ADMIN_TOKEN: ci-admin-token
+          ARCHIVE_ROOT: ${{ runner.temp }}/archives
+          PREVIEW_ROOT: ${{ runner.temp }}/previews
         run: npm test
 
   frontend:
@@ -230,10 +232,11 @@ jobs:
           # lti-pick.conf is rendered at container start in the real image (15-lti-frame-ancestors.sh); render it here.
           LTI_FRAME_ANCESTORS="https://moodle.example.edu" LTI_PICK_CONF="$RUNNER_TEMP/lti-pick.conf" sh nginx/15-lti-frame-ancestors.sh
           HTTPS_REDIRECT_PORT=8443 HTTPS_REDIRECT_CONF="$RUNNER_TEMP/https-redirect.conf" sh nginx/10-https-redirect.sh
+          node nginx/make-cert.mjs "$RUNNER_TEMP/tls"
           docker run --rm --add-host backend:127.0.0.1 \
             -v "$PWD/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
             -v "$PWD/nginx/csp.conf:/etc/nginx/csp.conf:ro" \
-            -v "$RUNNER_TEMP/https-redirect.conf:/etc/nginx/https-redirect.conf:ro"             -v "$RUNNER_TEMP/lti-pick.conf:/etc/nginx/lti-pick.conf:ro" \
+            -v "$RUNNER_TEMP/https-redirect.conf:/etc/nginx/https-redirect.conf:ro"             -v "$RUNNER_TEMP/tls:/etc/nginx/tls:ro"             -v "$RUNNER_TEMP/lti-pick.conf:/etc/nginx/lti-pick.conf:ro" \
             -v "$RUNNER_TEMP/snippets/player.nginx.conf:/etc/nginx/snippets/player.nginx.conf:ro" \
             nginx:alpine nginx -t
 

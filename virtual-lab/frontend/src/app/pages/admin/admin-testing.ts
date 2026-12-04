@@ -44,3 +44,11 @@ export async function settle(fixture: ComponentFixture<unknown>, rounds = 8): Pr
     fixture.detectChanges();
   }
 }
+
+/** Like settle, but yields a task per round: a real Response.blob() finishes on a later task, which Linux Node exposes. */
+export async function settleTasks(fixture: ComponentFixture<unknown>, rounds = 8): Promise<void> {
+  for (let i = 0; i < rounds; i++) {
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+  }
+}

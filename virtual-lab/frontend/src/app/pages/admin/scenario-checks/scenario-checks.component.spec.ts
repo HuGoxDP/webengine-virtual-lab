@@ -13,7 +13,7 @@ import { AdminScenario } from '../../../models/scenario.model';
 import { AdminService } from '../../../services/admin.service';
 import { PLAYER_HOST_FACTORY } from '../../../player/player-config';
 import { ToastService } from '../../../ui/toast/toast.service';
-import { adminRow, settle, versionRow } from '../admin-testing';
+import { adminRow, settle, settleTasks, versionRow } from '../admin-testing';
 import { ScenarioChecksComponent } from './scenario-checks.component';
 
 const GIB = 1024 ** 3;
@@ -180,7 +180,7 @@ describe('ScenarioChecksComponent', () => {
     async function start(role: AdminRole = 'moderator', current = versionRow(1, 'current')): Promise<void> {
       await open(role, [current]);
       runButton().click();
-      await settle(fixture, 12);
+      await settleTasks(fixture, 12);
     }
     async function answerSave(body: unknown, answer: object): Promise<void> {
       const req = http.expectOne(SAVE);
