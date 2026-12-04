@@ -1,9 +1,14 @@
-name: CI
+name: virtual-lab CI
 
 on:
   push:
     branches: [main]
+    paths: &paths
+      - 'virtual-lab/**'
+      - 'WebEngineTS/**'
+      - '.github/workflows/virtual-lab-ci.yml'
   pull_request:
+    paths: *paths
   # The e2e job below is opt-in; see the comment on it for why.
   workflow_dispatch:
     inputs:
@@ -20,6 +25,9 @@ jobs:
   backend:
     name: Backend tests
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: virtual-lab
 
     services:
       postgres:
@@ -43,14 +51,14 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: virtual-lab/backend/package-lock.json
 
       - name: Install
-        working-directory: backend
+        working-directory: virtual-lab/backend
         run: npm ci
 
       - name: Test
-        working-directory: backend
+        working-directory: virtual-lab/backend
         env:
           DB_HOST: localhost
           DB_PORT: 5432
@@ -63,6 +71,9 @@ jobs:
   frontend:
     name: Frontend build & tests
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: virtual-lab
 
     steps:
       - uses: actions/checkout@v4
@@ -75,21 +86,34 @@ jobs:
       # resolves to a native MSVC binary. On Linux it falls back to the wasm
       # runtime and pulls @emnapi/* peers the Windows lockfile cannot record.
       # Same reason Dockerfile.frontend uses npm install.
+      # The engine is built from this repo (WebEngineTS/) and packed into the
+      # consumers by release:local; nothing is downloaded.
+      - name: Install engine
+        working-directory: WebEngineTS
+        run: npm install --no-audit --no-fund
+
+      - name: Build engine and pack it into the consumers
+        working-directory: WebEngineTS
+        run: npm run release:local -- --no-install
+
       - name: Install
-        working-directory: frontend
+        working-directory: virtual-lab/frontend
         run: npm install --no-audit --no-fund
 
       - name: Build
-        working-directory: frontend
+        working-directory: virtual-lab/frontend
         run: npm run build
 
       - name: Test
-        working-directory: frontend
+        working-directory: virtual-lab/frontend
         run: npx ng test --no-watch
 
   docker:
     name: Docker build
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: virtual-lab
 
     steps:
       - uses: actions/checkout@v4
@@ -104,6 +128,9 @@ jobs:
   e2e:
     name: Playwright (opt-in)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: virtual-lab
     # Deliberately NOT a per-PR gate.
     #
     # These tests need a catalog with real scenarios in it, and scenario content
@@ -133,7 +160,7 @@ jobs:
           timeout 180 bash -c 'until curl -sf localhost:8044/api/health; do sleep 3; done'
 
       - name: Publish a release into the catalog
-        working-directory: backend
+        working-directory: virtual-lab/backend
         env:
           ADMIN_TOKEN: ci-admin-token
         run: |
@@ -145,13 +172,13 @@ jobs:
           npm run publish:release -- --release "$RELEASE_DIR"
 
       - name: Install Playwright
-        working-directory: e2e
+        working-directory: virtual-lab/e2e
         run: |
           npm ci
           npx playwright install --with-deps chromium
 
       - name: Test
-        working-directory: e2e
+        working-directory: virtual-lab/e2e
         env:
           ADMIN_TOKEN: ci-admin-token
         run: npm test
@@ -160,12 +187,15 @@ jobs:
         if: failure()
         with:
           name: playwright-report
-          path: e2e/playwright-report/
+          path: virtual-lab/e2e/playwright-report/
           retention-days: 7
 
   config:
     name: Config checks
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: virtual-lab
 
     steps:
       - uses: actions/checkout@v4
@@ -183,10 +213,20 @@ jobs:
       #     Pointing it at loopback makes the result depend only on the file.
       #   * **The player snippet.** nginx.conf includes the engine's player.nginx.conf,
       #     which Dockerfile.frontend takes from node_modules; here it is read out of the tarball.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build engine (the player nginx snippet ships in its dist)
+        working-directory: WebEngineTS
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
       - name: nginx config is valid
         run: |
           mkdir -p "$RUNNER_TEMP/snippets"
-          tar -xzf frontend/WebEngineTS-0.1.0.tgz -C "$RUNNER_TEMP/snippets" --strip-components=3 package/dist/player/player.nginx.conf
+          cp ../WebEngineTS/dist/player/player.nginx.conf "$RUNNER_TEMP/snippets/"
           # lti-pick.conf is rendered at container start in the real image (15-lti-frame-ancestors.sh); render it here.
           LTI_FRAME_ANCESTORS="https://moodle.example.edu" LTI_PICK_CONF="$RUNNER_TEMP/lti-pick.conf" sh nginx/15-lti-frame-ancestors.sh
           docker run --rm --add-host backend:127.0.0.1 \

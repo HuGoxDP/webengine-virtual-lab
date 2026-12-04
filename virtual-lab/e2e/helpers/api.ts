@@ -29,8 +29,7 @@ export function uniqueScenarioId(label: string): string {
 /**
  * The smallest archive in the release - enough to prove upload without the wait.
  *
- * `E2E_SMALL_ARCHIVE` wins. Otherwise ScenarioCreator is looked up in both checkouts
- * (`WebEngine/virtual-lab` and the older `testv/virtual-lab`) and under both names the small
+ * `E2E_SMALL_ARCHIVE` wins. Otherwise ScenarioCreator is looked up in the monorepo and under both names the small
  * bench archive has had; the first one that exists is used. Nothing found falls back to the old
  * path, so the failure message still names the file that was expected.
  */
@@ -40,12 +39,12 @@ function resolveSmallArchive(): string {
   const override = process.env.E2E_SMALL_ARCHIVE;
   if (override) return path.resolve(override);
 
-  const releases = ['../../../ScenarioCreator', '../../../../ScenarioCreator']
+  const releases = ['../../../ScenarioCreator']
     .map(root => path.resolve(HERE, root, 'ReleaseScenarios/test'));
   const candidates = releases.flatMap(dir =>
     ['Benchscene1_primitives.zip', 'Benchscene1_N100.zip'].map(name => path.join(dir, name))
   );
-  return candidates.find(file => existsSync(file)) ?? path.join(releases[1], 'Benchscene1_primitives.zip');
+  return candidates.find(file => existsSync(file)) ?? path.join(releases[0], 'Benchscene1_primitives.zip');
 }
 
 /**

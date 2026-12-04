@@ -3,7 +3,7 @@
 //
 // Adapted paths/exports (from run.mjs):
 //   - HERE: points to app/e2e/lib/
-//   - E2E: default gains an extra '../' (resolve(HERE, "../../../../testv/virtual-lab/e2e"))
+//   - E2E: default gains an extra '../' (resolve(HERE, "../../../../virtual-lab/e2e"))
 //   - SHOTS: resolve(HERE, "../../../.shots")
 //   - CHANNEL: process.env.E2E_BROWSER_CHANNEL ?? "msedge"
 //   - URL_: process.argv[2] ?? "http://localhost:8044/editor/"
@@ -24,9 +24,8 @@ import { dirname, resolve, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_TESTV = resolve(HERE, "../../../../testv/virtual-lab/e2e");
 const DEFAULT_VL = resolve(HERE, "../../../../virtual-lab/e2e");
-const E2E = resolve(process.env.E2E_PLAYWRIGHT_DIR || (existsSync(DEFAULT_TESTV) ? DEFAULT_TESTV : DEFAULT_VL));
+const E2E = resolve(process.env.E2E_PLAYWRIGHT_DIR || DEFAULT_VL);
 const CHANNEL = process.env.E2E_BROWSER_CHANNEL ?? "msedge";
 const SHOTS = resolve(HERE, "../../../.shots");
 const URL_ = process.argv[2] ?? "http://localhost:8044/editor/";

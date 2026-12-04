@@ -50,7 +50,7 @@ export function locatePlaywrightE2e(startDir, env = process.env) {
         candidates.map(dir => `  ${dir}`).join("\n") + "\n" +
         (withoutInstall.length
             ? `Found e2e/ without Playwright installed: ${withoutInstall.join(", ")} - run \`npm ci\` there.\n`
-            : "Clone virtual-lab next to this repo (workspace root or testv/), or set PLAYWRIGHT_E2E_DIR.\n"),
+            : "Run `npm ci` in virtual-lab/e2e, or set PLAYWRIGHT_E2E_DIR.\n"),
     );
 }
 

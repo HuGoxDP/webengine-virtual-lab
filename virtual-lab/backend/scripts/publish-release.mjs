@@ -48,7 +48,7 @@ const TEST_SUBDIR = 'test';
 
 function parseArgs(argv) {
   const args = {
-    release: path.resolve(HERE, '../../../../ScenarioCreator/ReleaseScenarios'),
+    release: path.resolve(HERE, '../../../ScenarioCreator/ReleaseScenarios'),
     baseUrl: process.env.PUBLISH_BASE_URL || `http://localhost:${process.env.FRONTEND_PORT || 8044}`,
     only: null,
     dryRun: false,

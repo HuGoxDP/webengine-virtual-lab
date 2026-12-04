@@ -11,8 +11,13 @@ import { rootDir } from "./helpers.mjs";
 // — this test contains no engine-version literal on purpose, so the engine
 // bump itself cannot silently leave the test behind.
 
-/** Tarball version from a release URL like .../WebEngineTS-<version>.tgz */
+/** The monorepo engine's own version: what a `file:` tarball packed by release:local is built from. */
+const engineSourceVersion = () =>
+    JSON.parse(readFileSync(path.join(rootDir, "..", "WebEngineTS", "package.json"), "utf8")).version;
+
+/** Tarball version from a release URL like .../WebEngineTS-<version>.tgz, or the engine source for a `file:` spec. */
 function versionFromTarballUrl(url) {
+    if (String(url ?? "").startsWith("file:")) return engineSourceVersion();
     const m = /WebEngineTS-(\d+\.\d+\.\d+)\.tgz$/.exec(String(url ?? ""));
     return m ? m[1] : undefined;
 }
@@ -52,9 +57,11 @@ export function assertEngineVersionsAgree(dir) {
     assert.ok(v.depVersion, "dependency URL must name a WebEngineTS-<version>.tgz tarball");
     assert.strictEqual(v.lockVersion, v.depVersion, "lock version must equal the URL's version");
     assert.strictEqual(v.lockResolvedVersion, v.depVersion, "lock resolved URL must carry the same version");
-    assert.ok(typeof v.lockIntegrity === "string" && v.lockIntegrity.length > 0,
+    const local = String(v.depUrl).startsWith("file:");
+    assert.ok(local || (typeof v.lockIntegrity === "string" && v.lockIntegrity.length > 0),
         "lock must pin the tarball's integrity");
-    assert.strictEqual(v.installed, v.depVersion,
+    // release:local installs `<version>-local.<stamp>`; the base must still be the engine's.
+    assert.strictEqual(local ? v.installed?.replace(/-local\..*$/, "") : v.installed, v.depVersion,
         "installed node_modules/WebEngineTS must report the same version");
     return v;
 }
@@ -97,5 +104,5 @@ test("DW-1.2 built GuidFromMeta archive stamps the agreed version as engineVersi
             cwd: rootDir, stdio: "pipe",
         });
         const manifest = manifestOf(path.join(rootDir, "ReleaseScenarios", "test", "GuidFromMeta.zip"));
-        assert.strictEqual(manifest.engineVersion, v.depVersion);
+        assert.strictEqual(manifest.engineVersion, String(v.depUrl).startsWith("file:") ? v.installed : v.depVersion);
     });

@@ -3,12 +3,13 @@
 # Остановка:   docker compose down
 # Сброс БД:    docker compose down -v
 # Логи:        docker compose logs -f
+# Каталог:     docker compose --profile seed run --rm seed   (збирає й публікує сценарії)
 
 services:
 
   # ── PostgreSQL ──────────────────────────────────────
   database:
-    image: postgres:16-alpine
+    image: postgres:16.15-alpine
     container_name: VirtualLabDatabase
     restart: unless-stopped
     env_file: .env
@@ -86,8 +87,8 @@ services:
   # ── Nginx + Frontend ────────────────────────────────
   frontend:
     build:
-      context: .
-      dockerfile: Dockerfile.frontend
+      context: ..
+      dockerfile: virtual-lab/Dockerfile.frontend
     container_name: VirtualLabFrontend
     restart: unless-stopped
     ports:
@@ -143,6 +144,20 @@ services:
       - virtual_lab_lti:/volumes/lti:ro
     depends_on:
       database:
+        condition: service_healthy
+
+  # ── Seed: builds the scenario archives from source and publishes them ──
+  # Not part of `up`; re-runnable (create/update only).
+  seed:
+    profiles: ["seed"]
+    build:
+      context: ..
+      dockerfile: virtual-lab/Dockerfile.seed
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN}
+      PUBLISH_BASE_URL: http://backend:${API_PORT}
+    depends_on:
+      backend:
         condition: service_healthy
 
 volumes:

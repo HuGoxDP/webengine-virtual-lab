@@ -12,15 +12,14 @@
 // system. That is a real FileSystemDirectoryHandle: everything after the dialog
 // runs the real code. The dialog itself is a manual check.
 //
-// Playwright and Edge are borrowed from testv/virtual-lab/e2e, like
+// Playwright and Edge are borrowed from virtual-lab/e2e, like
 // WebEngineTS/scripts/shoot.mjs does — nothing is downloaded. A machine that has
 // neither that checkout nor Edge (CI, a Linux box) points both elsewhere:
 //
 //   E2E_PLAYWRIGHT_DIR=<dir>       where require("playwright") resolves from, e.g.
 //                                  `npm root -g`. A relative path is taken from the
 //                                  current directory (app/ under `npm run e2e`).
-//                                  Default: testv/virtual-lab/e2e beside this
-//                                  repository, ../testv/virtual-lab/e2e from its root.
+//                                  Default: virtual-lab/e2e in this monorepo.
 //   E2E_BROWSER_CHANNEL=chromium   Playwright's own Chromium instead of Edge; an
 //                                  empty value uses its headless shell. Default msedge.
 //
@@ -34,7 +33,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E2E = resolve(process.env.E2E_PLAYWRIGHT_DIR || resolve(HERE, "../../../testv/virtual-lab/e2e"));
+const E2E = resolve(process.env.E2E_PLAYWRIGHT_DIR || resolve(HERE, "../../../virtual-lab/e2e"));
 // `??`, not `||`: set-but-empty is a choice (the headless shell), not "unset".
 const CHANNEL = process.env.E2E_BROWSER_CHANNEL ?? "msedge";
 const SHOTS = resolve(HERE, "../../.shots");

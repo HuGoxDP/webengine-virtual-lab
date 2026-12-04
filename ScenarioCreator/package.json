@@ -20,7 +20,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "WebEngineTS": "https://github.com/HuGoxDP/WebEngineTS/releases/download/v0.3.0/WebEngineTS-0.3.0.tgz"
+    "WebEngineTS": "file:WebEngineTS-0.1.0.tgz"
   },
   "devDependencies": {
     "typescript": "^6.0.2"

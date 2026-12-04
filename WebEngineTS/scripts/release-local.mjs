@@ -10,13 +10,14 @@
 //
 // Consumers:
 //   ScenarioCreator            file:WebEngineTS-0.1.0.tgz   (builds scenarios)
-//   virtual-lab/frontend       file:WebEngineTS-0.1.0.tgz   (also found at testv/virtual-lab/frontend;
-//                                Angular auto-copies
+//   virtual-lab/frontend       file:WebEngineTS-0.1.0.tgz   (Angular auto-copies
 //                                the standalone bundle to /assets via angular.json)
-//   WebEngineTSEditor/app      WebEngineTS-0.1.0.tgz        (packed, like the rest)
+//   WebEngineTSEditor/app      file:WebEngineTS-0.1.0.tgz   (packed, like the rest)
 //   WebEngineTS-Benchmarks     engine/WebEngineTS.standalone.js  (plain bundle copy,
 //                              no npm dependency — it loads the bundle through an
 //                              import map, exactly as the platform does)
+//
+// The install uses --no-save, so the consumers' package.json and lockfile stay clean in git.
 //
 // Cache-busting: `package.json`'s version stays fixed (0.1.0) for the repo
 // — only bump it deliberately for a real release. To still guarantee every local
@@ -48,7 +49,7 @@ const TGZ = "WebEngineTS-0.1.0.tgz";
 const noInstall = process.argv.includes("--no-install");
 const dryRun = process.argv.includes("--dry-run");
 
-// Where each consumer lives (virtual-lab at the workspace root or under testv/) is decided by
+// Where each consumer lives (monorepo root; virtual-lab also under testv/) is decided by
 // scripts/lib/release-targets.mjs, which is unit-tested over fake trees.
 //
 // `spec` is installed EXPLICITLY (`npm install <spec>`) as defense in depth
@@ -136,7 +137,7 @@ for (const c of consumers) {
     } else if (!installed) {
         console.log("  node_modules absent — run `npm install` here when you set the project up");
     } else {
-        run(`npm install ${c.spec} --prefer-offline --no-audit --no-fund`, c.dir);
+        run(`npm install --no-save ${c.spec} --prefer-offline --no-audit --no-fund`, c.dir);
         console.log("  reinstalled WebEngineTS ✓");
     }
 }

@@ -1,13 +1,27 @@
 # Dockerfile.frontend
-# Multi-stage: собирает Angular → кладёт в nginx
+# Multi-stage: builds the engine from source, then the Angular app, then nginx.
+# Build context is the repository root (docker-compose.yml: context: ..); what
+# the build may read is listed in Dockerfile.frontend.dockerignore.
+
+# ── Stage 0: engine, from the monorepo's WebEngineTS/ ─
+FROM node:20.20.2-alpine3.23 AS engine
+WORKDIR /engine
+COPY WebEngineTS/package.json WebEngineTS/package-lock.json ./
+# `npm install`, not `npm ci`: see the note in stage 1.
+RUN npm install --no-audit --no-fund
+COPY WebEngineTS/ .
+RUN mkdir /out && npm run build \
+ && npm pack --ignore-scripts --pack-destination /out \
+ && mv /out/*.tgz /out/WebEngineTS.tgz
 
 # ── Stage 1: build ────────────────────────────────────
-FROM node:20-alpine AS build
+FROM node:20.20.2-alpine3.23 AS build
 WORKDIR /app
 
-COPY frontend/package.json frontend/package-lock.json ./
-# The engine is a GitHub Release tarball (A10): no file to copy, `npm install`
-# fetches it — this build already needs the network for npm itself.
+COPY virtual-lab/frontend/package.json virtual-lab/frontend/package-lock.json ./
+# The engine comes from stage 0, not from the GitHub Release the package.json names.
+COPY --from=engine /out/WebEngineTS.tgz /engine/WebEngineTS.tgz
+RUN npm pkg set dependencies.WebEngineTS=file:/engine/WebEngineTS.tgz
 
 # Use `npm install` rather than `npm ci`: package-lock.json is generated on
 # Windows where @napi-rs/nice resolves to a native MSVC binary, but on Alpine
@@ -15,7 +29,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 # the Windows-side lockfile cannot record. `npm install` accepts that drift.
 RUN npm install --no-audit --no-fund
 
-COPY frontend/ .
+COPY virtual-lab/frontend/ .
 RUN npm run build
 
 # The CSP in nginx/csp.conf assumes the built page has no import map, no other
@@ -28,15 +42,15 @@ RUN node scripts/check-csp-assumptions.mjs
 # (nginx/make-cert.mjs): local and self-signed, so nothing secret is committed.
 # nginx.conf listens on 443 ssl; without this file the container would not
 # start. A production host mounts its own certificate over /etc/nginx/tls/.
-COPY nginx/make-cert.mjs /tmp/make-cert.mjs
+COPY virtual-lab/nginx/make-cert.mjs /tmp/make-cert.mjs
 RUN apk add --no-cache openssl \
  && node /tmp/make-cert.mjs /etc/nginx/tls && rm /tmp/make-cert.mjs
 
 # ── Stage 2: nginx ────────────────────────────────────
-FROM nginx:alpine
+FROM nginx:1.31.8-alpine
 COPY --from=build /app/dist/university-mock/browser /usr/share/nginx/html
-COPY nginx/nginx.conf /etc/nginx/conf.d/default.conf
-COPY nginx/csp.conf   /etc/nginx/csp.conf
+COPY virtual-lab/nginx/nginx.conf /etc/nginx/conf.d/default.conf
+COPY virtual-lab/nginx/csp.conf   /etc/nginx/csp.conf
 # Pre-compress the static text assets the image carries (P3): the same bytes
 # gzip -9 produces at build time, so `gzip_static on` (nginx.conf) serves them
 # without compressing per request. Only the files the image ships — the
@@ -52,9 +66,9 @@ COPY --from=build /app/node_modules/WebEngineTS/dist/player/player.nginx.conf /e
 COPY --from=build /etc/nginx/tls /etc/nginx/tls
 # Which LMS origins may frame /lti/pick (Moodle's "Select content" iframe): the entrypoint runs this script, which
 # validates LTI_FRAME_ANCESTORS (unset = 'self') and renders /etc/nginx/lti-pick.conf, included by nginx.conf.
-COPY --chmod=0755 nginx/15-lti-frame-ancestors.sh /docker-entrypoint.d/15-lti-frame-ancestors.sh
+COPY --chmod=0755 virtual-lab/nginx/15-lti-frame-ancestors.sh /docker-entrypoint.d/15-lti-frame-ancestors.sh
 # P5b: the http→https redirect include. The entrypoint runs this script, which validates
 # HTTPS_REDIRECT_PORT (unset/blank = empty include, the plain stack is untouched) and renders
 # /etc/nginx/https-redirect.conf, included by nginx.conf in the server block.
-COPY --chmod=0755 nginx/10-https-redirect.sh /docker-entrypoint.d/10-https-redirect.sh
+COPY --chmod=0755 virtual-lab/nginx/10-https-redirect.sh /docker-entrypoint.d/10-https-redirect.sh
 EXPOSE 80 443

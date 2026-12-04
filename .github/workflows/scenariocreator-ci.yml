@@ -26,31 +26,36 @@
 #   with --strict it would fail every run for a reason that says nothing about
 #   the commit. KTX2 stays a local step, checked by inspecting the ZIP.
 
-name: CI
+name: ScenarioCreator CI
 
 on:
   push:
-    # Every branch, not only master: scenario work happens on branches, and a
+    # Every branch, not only main: scenario work happens on branches, and a
     # broken build is worth seeing before the merge rather than after it.
     #
     # So a branch with an open PR from this repo is built twice: as the pushed
-    # commit, and as the PR's merge with master. Those are different refs, so
+    # commit, and as the PR's merge with main. Those are different refs, so
     # neither run cancels the other, and they are not quite the same test: the
     # second is what merging would produce. Accepted rather than trimmed — a
     # fork's PR only ever gets the pull_request run, a branch without a PR only
     # the push run, and the repo is public, so the second run costs queue time,
     # not money.
     branches: ['**']
+    paths: &paths
+      - 'ScenarioCreator/**'
+      - 'WebEngineTS/**'
+      - '.github/workflows/scenariocreator-ci.yml'
   pull_request:
+    paths: *paths
   workflow_dispatch:
 
 concurrency:
   # A newer push to a branch or PR makes the run in flight there moot, so it is
-  # cancelled. master is exempt: every run there gets a group of its own, so
-  # every master commit ends with a result. `cancel-in-progress: false` for
-  # master alone would not do that — a group holds one pending run, and a
+  # cancelled. main is exempt: every run there gets a group of its own, so
+  # every main commit ends with a result. `cancel-in-progress: false` for
+  # main alone would not do that — a group holds one pending run, and a
   # third push would still replace the second before it started.
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -80,6 +85,7 @@ jobs:
         #     that fails earlier in a multi-line step is ignored. So every step
         #     runs exactly one command.
         shell: pwsh
+        working-directory: ScenarioCreator
 
     steps:
       # All three actions at v7, their current major. The v4s declare the
@@ -116,6 +122,16 @@ jobs:
       # package.json, and checks the engine tarball against the sha512 the
       # lockfile recorded. The lockfile is generated on Windows, which is where
       # this runs; nothing in it is platform-specific anyway.
+      # The engine is built from this repo (WebEngineTS/) and packed into the
+      # consumers by release:local; nothing is downloaded.
+      - name: Install engine
+        working-directory: WebEngineTS
+        run: npm install --no-audit --no-fund
+
+      - name: Build engine and pack it into the consumers
+        working-directory: WebEngineTS
+        run: npm run release:local -- --no-install
+
       - name: Install
         run: npm ci
 
@@ -195,6 +211,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ReleaseScenarios
-          path: ReleaseScenarios/
+          path: ScenarioCreator/ReleaseScenarios/
           retention-days: 14
           if-no-files-found: warn

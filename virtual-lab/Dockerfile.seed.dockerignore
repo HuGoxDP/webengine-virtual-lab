@@ -1,0 +1,44 @@
+# Allow-list for virtual-lab/Dockerfile.seed (context: repo root, BuildKit).
+*
+
+# Engine source (stage "engine"): sources and build config only.
+!WebEngineTS/package.json
+!WebEngineTS/package-lock.json
+!WebEngineTS/rollup.config.*
+!WebEngineTS/tsconfig*.json
+!WebEngineTS/CHANGELOG.md
+!WebEngineTS/README.md
+!WebEngineTS/src
+!WebEngineTS/scripts/lib
+!WebEngineTS/scripts/changelog-section.mjs
+
+# Scenario sources and the builder; the publisher from the backend.
+!ScenarioCreator/package.json
+!ScenarioCreator/package-lock.json
+!ScenarioCreator/*.mjs
+!ScenarioCreator/tsconfig.json
+!ScenarioCreator/Scenarios
+!ScenarioCreator/TestScenarios
+!virtual-lab/backend/package.json
+!virtual-lab/backend/package-lock.json
+!virtual-lab/backend/archive-validation.js
+!virtual-lab/backend/archive-checks.js
+!virtual-lab/backend/player-formats.js
+!virtual-lab/backend/config.js
+!virtual-lab/backend/scripts
+
+# Never from the host: platform-specific installs and build output.
+**/node_modules
+**/dist
+**/.angular
+**/coverage
+**/out-tsc
+**/tests
+**/test
+**/e2e
+**/docs
+**/*.spec.ts
+**/*.test.*
+**/*.md
+!WebEngineTS/README.md
+

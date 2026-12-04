@@ -1,4 +1,4 @@
-name: CI
+name: WebEngineTS CI
 
 on:
   # Every branch, but not tags: `branches` alone excludes tag pushes, and a
@@ -6,7 +6,9 @@ on:
   # so running this as well would only build the same commit twice.
   push:
     branches: ['**']
+    paths: ['WebEngineTS/**', '.github/workflows/webengine-ci.yml']
   pull_request:
+    paths: ['WebEngineTS/**', '.github/workflows/webengine-ci.yml']
   workflow_dispatch:
 
 # A newer push to the same branch (or PR) cancels the run still going for the
@@ -26,6 +28,9 @@ jobs:
   build:
     name: Typecheck, test, build, pack
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: WebEngineTS
 
     steps:
       # persist-credentials: false keeps the token out of .git/config while
@@ -39,6 +44,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: WebEngineTS/package-lock.json
 
       # Not `npm ci`: the lockfile is generated on Windows, and vitest 4 pulls
       # in rolldown, whose optional wasm32 binding depends on
@@ -47,7 +53,7 @@ jobs:
       # sync" (npm 10 and 11 alike). Linux x64 never installs that binding —
       # it takes @rolldown/binding-linux-x64-gnu — so `npm install` only adds
       # the missing optional entries and keeps every locked version. Same
-      # reason testv/virtual-lab's CI and Dockerfile.frontend use it.
+      # reason virtual-lab's CI and Dockerfile.frontend use it.
       - name: Install
         run: npm install --no-audit --no-fund
 
@@ -99,5 +105,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: WebEngineTS-${{ github.sha }}
-          path: ${{ steps.pack.outputs.tgz }}
+          path: WebEngineTS/${{ steps.pack.outputs.tgz }}
           if-no-files-found: error

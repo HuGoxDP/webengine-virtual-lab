@@ -37,7 +37,7 @@ test('DW-2.1c --editor-source last with no value still throws "needs a value" (D
 // DW-2.2: USAGE text states the real default, not "sibling" (-56)
 // ---------------------------------------------------------------------------
 test('DW-2.2 USAGE names the real default path and not "sibling" (DEBT -56)', () => {
-  assert.ok(USAGE.includes('../../WebEngineTSEditor'), 'USAGE must contain ../../WebEngineTSEditor');
+  assert.ok(USAGE.includes('../WebEngineTSEditor'), 'USAGE must contain ../WebEngineTSEditor');
   assert.ok(!USAGE.includes('sibling'), 'USAGE must not say "sibling"');
 });
 

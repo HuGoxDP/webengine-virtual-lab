@@ -90,7 +90,7 @@ async function registerManifests(ids, baseUrl, token) {
 
 function parseArgs(argv) {
   const args = {
-    release: path.resolve(HERE, '../../../../ScenarioCreator/ReleaseScenarios'),
+    release: path.resolve(HERE, '../../../ScenarioCreator/ReleaseScenarios'),
     only: null,
     out: null,
     stageOnly: false,

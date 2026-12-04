@@ -76,7 +76,7 @@ function parseKtx2(buffer) {
 
 function parseArgs(argv) {
   const args = {
-    release: path.resolve(HERE, '../../../../ScenarioCreator/ReleaseScenarios'),
+    release: path.resolve(HERE, '../../../ScenarioCreator/ReleaseScenarios'),
     // A supercompressed entry sits near 1.0. Anything that still deflates by
     // more than a tenth is carrying uncompressed pixels.
     maxDeflate: 0.9,

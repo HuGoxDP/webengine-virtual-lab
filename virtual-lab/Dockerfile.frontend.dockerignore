@@ -1,0 +1,33 @@
+# Allow-list for virtual-lab/Dockerfile.frontend (context: repo root, BuildKit).
+*
+
+# Engine source (stage "engine"): sources and build config only.
+!WebEngineTS/package.json
+!WebEngineTS/package-lock.json
+!WebEngineTS/rollup.config.*
+!WebEngineTS/tsconfig*.json
+!WebEngineTS/CHANGELOG.md
+!WebEngineTS/README.md
+!WebEngineTS/src
+!WebEngineTS/scripts/lib
+!WebEngineTS/scripts/changelog-section.mjs
+
+# Angular app and the nginx files the image carries.
+!virtual-lab/frontend
+!virtual-lab/nginx
+
+# Never from the host: platform-specific installs and build output.
+**/node_modules
+**/dist
+**/.angular
+**/coverage
+**/out-tsc
+**/tests
+**/test
+**/e2e
+**/docs
+**/*.spec.ts
+**/*.test.*
+**/*.md
+!WebEngineTS/README.md
+

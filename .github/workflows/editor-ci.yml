@@ -1,10 +1,15 @@
-name: CI
+name: Editor CI
 
 on:
   push:
     # Branches only: a tag points at a commit some branch push already checked.
     branches: ['**']
+    paths: &paths
+      - 'WebEngineTSEditor/**'
+      - 'WebEngineTS/**'
+      - '.github/workflows/editor-ci.yml'
   pull_request:
+    paths: *paths
   workflow_dispatch:
 
 concurrency:
@@ -31,8 +36,8 @@ permissions:
 #   package.json names npm in `packageManager`. npm's cache is addressed by the
 #   integrity the lockfile records. With a warm cache, `npm ci` installs the
 #   engine from the cache instead of reading app/WebEngineTS-0.1.0.tgz, so a
-#   tarball replaced without a lockfile update would build and pass against the
-#   previous engine. Cold, as here, it fails with EINTEGRITY. Both reproduced
+#   stale cache could build against a previous engine. Cold, as here, the
+#   freshly packed tarball is always the one installed. Both reproduced
 #   with npm 10.9; a cold install of app/ takes about ten seconds.
 jobs:
   build:
@@ -49,16 +54,25 @@ jobs:
           node-version: 22
           package-manager-cache: false
 
-      # `npm ci`, so the job fails when the lockfile and the committed engine
-      # tarball disagree (EINTEGRITY), as a clean clone sees it. The lockfile is
+      # `npm ci`, as a clean clone runs it, on the tarball packed above. The lockfile is
       # generated on Windows but already records the linux-x64 native packages,
       # so ci works here (unlike virtual-lab's frontend).
+      # The engine is built from this repo (WebEngineTS/) and packed into the
+      # consumers by release:local; nothing is downloaded.
+      - name: Install engine
+        working-directory: WebEngineTS
+        run: npm install --no-audit --no-fund
+
+      - name: Build engine and pack it into the consumers
+        working-directory: WebEngineTS
+        run: npm run release:local -- --no-install
+
       - name: Install
-        working-directory: app
+        working-directory: WebEngineTSEditor/app
         run: npm ci
 
       - name: Build
-        working-directory: app
+        working-directory: WebEngineTSEditor/app
         run: npm run build
 
   docker:
@@ -73,7 +87,7 @@ jobs:
       # Catches Dockerfile drift: the image installs and builds on its own, from
       # the context .dockerignore leaves, with --base-href /editor/.
       - name: Build image
-        run: docker build -t webengine-editor:ci .
+        run: docker build -f WebEngineTSEditor/Dockerfile -t webengine-editor:ci .
 
       # Building the image copies docker/nginx.conf but never parses it; starting
       # nginx does.
@@ -110,27 +124,37 @@ jobs:
           node-version: 22
           package-manager-cache: false
 
+      # The engine is built from this repo (WebEngineTS/) and packed into the
+      # consumers by release:local; nothing is downloaded.
+      - name: Install engine
+        working-directory: WebEngineTS
+        run: npm install --no-audit --no-fund
+
+      - name: Build engine and pack it into the consumers
+        working-directory: WebEngineTS
+        run: npm run release:local -- --no-install
+
       - name: Install
-        working-directory: app
+        working-directory: WebEngineTSEditor/app
         run: npm ci
 
       # The base href the Docker image builds with, served under the same path, so
       # run.mjs's default URL (http://localhost:8044/editor/) and its reloads mean
       # here what they mean against the container. No scenario needs nginx itself.
       - name: Build for /editor/
-        working-directory: app
+        working-directory: WebEngineTSEditor/app
         run: npm run build -- --base-href /editor/
 
       - name: Serve it at /editor/
         run: |
           mkdir -p "$RUNNER_TEMP/site"
-          ln -s "$GITHUB_WORKSPACE/app/dist/browser" "$RUNNER_TEMP/site/editor"
+          ln -s "$GITHUB_WORKSPACE/WebEngineTSEditor/app/dist/browser" "$RUNNER_TEMP/site/editor"
           nohup python3 -m http.server 8044 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" \
             > "$RUNNER_TEMP/http.log" 2>&1 &
           timeout 30 bash -c 'until curl -sf localhost:8044/editor/ >/dev/null; do sleep 1; done' \
             || { cat "$RUNNER_TEMP/http.log"; exit 1; }
 
-      # Locally, run.mjs borrows Playwright from testv/virtual-lab/e2e and drives
+      # Locally, run.mjs borrows Playwright from virtual-lab/e2e and drives
       # the installed Edge; a runner has neither. Playwright goes outside app/ so
       # the editor's package.json and lockfile stay as they are. 1.56.1 is the
       # version this suite was verified with on Linux; virtual-lab's e2e is on a
@@ -141,7 +165,7 @@ jobs:
           "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
 
       - name: e2e
-        working-directory: app
+        working-directory: WebEngineTSEditor/app
         env:
           E2E_PLAYWRIGHT_DIR: ${{ runner.temp }}/playwright
           E2E_BROWSER_CHANNEL: chromium
@@ -154,6 +178,6 @@ jobs:
         if: failure()
         with:
           name: e2e-shots
-          path: .shots/
+          path: WebEngineTSEditor/.shots/
           include-hidden-files: true
           retention-days: 7

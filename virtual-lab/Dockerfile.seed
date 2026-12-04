@@ -1,0 +1,41 @@
+# Dockerfile.seed
+# One-shot job: builds the ScenarioCreator release archives from source and
+# publishes them into the catalog through the admin API.
+#   docker compose --profile seed run --rm seed
+# Context is the repository root (Dockerfile.seed.dockerignore lists what it reads).
+
+# ── Stage 0: engine, from the monorepo's WebEngineTS/ ─
+FROM node:20.20.2-alpine3.23 AS engine
+WORKDIR /engine
+COPY WebEngineTS/package.json WebEngineTS/package-lock.json ./
+RUN npm install --no-audit --no-fund
+COPY WebEngineTS/ .
+RUN mkdir /out && npm run build \
+ && npm pack --ignore-scripts --pack-destination /out \
+ && mv /out/*.tgz /out/WebEngineTS.tgz
+
+# ── Stage 1: release archives ─────────────────────────
+FROM node:20.20.2-alpine3.23 AS archives
+# build-package.mjs zips with `tar.exe -a` (Windows bsdtar); bsdtar is the same tool.
+RUN apk add --no-cache libarchive-tools \
+ && ln -s "$(command -v bsdtar)" /usr/local/bin/tar.exe
+WORKDIR /sc
+COPY ScenarioCreator/package.json ScenarioCreator/package-lock.json ./
+COPY --from=engine /out/WebEngineTS.tgz /engine/WebEngineTS.tgz
+RUN npm pkg set dependencies.WebEngineTS=file:/engine/WebEngineTS.tgz \
+ && npm install --no-audit --no-fund
+COPY ScenarioCreator/ .
+RUN npm run build:all
+
+# ── Stage 2: publisher ────────────────────────────────
+FROM node:20.20.2-alpine3.23
+ENV NODE_ENV=production
+WORKDIR /app/backend
+COPY virtual-lab/backend/package.json virtual-lab/backend/package-lock.json ./
+RUN npm install --omit=dev --no-audit --no-fund
+COPY virtual-lab/backend/config.js virtual-lab/backend/archive-validation.js virtual-lab/backend/player-formats.js ./
+COPY virtual-lab/backend/scripts ./scripts
+COPY --from=archives /sc/ReleaseScenarios /release
+USER node
+# Safe to re-run: the script creates or updates rows, never deletes.
+CMD ["sh", "-c", "node scripts/publish-release.mjs --release /release --base-url ${PUBLISH_BASE_URL:-http://backend:3000}"]

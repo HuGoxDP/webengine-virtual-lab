@@ -1,0 +1,32 @@
+# Allow-list for WebEngineTSEditor/Dockerfile (context: repo root, BuildKit).
+*
+
+# Engine source (stage "engine"): sources and build config only.
+!WebEngineTS/package.json
+!WebEngineTS/package-lock.json
+!WebEngineTS/rollup.config.*
+!WebEngineTS/tsconfig*.json
+!WebEngineTS/CHANGELOG.md
+!WebEngineTS/README.md
+!WebEngineTS/src
+!WebEngineTS/scripts/lib
+!WebEngineTS/scripts/changelog-section.mjs
+
+!WebEngineTSEditor/app
+!WebEngineTSEditor/docker
+
+# Never from the host: platform-specific installs and build output.
+**/node_modules
+**/dist
+**/.angular
+**/coverage
+**/out-tsc
+**/tests
+**/test
+**/e2e
+**/docs
+**/*.spec.ts
+**/*.test.*
+**/*.md
+!WebEngineTS/README.md
+

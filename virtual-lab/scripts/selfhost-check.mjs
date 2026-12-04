@@ -58,7 +58,7 @@ backup, runs the e2e smoke against it, then tears it down.
                          prove it answers (docker-compose.editor.yml +
                          docker-compose.selfcheck-editor.yml)
   --editor-source <dir>  the editor's build context (Dockerfile in its root);
-                         default: <source>/../../WebEngineTSEditor (for a URL
+                         default: <source>/../WebEngineTSEditor (for a URL
                          source, the checkout that runs the script); pass
                          --editor-source if your layout differs
   --lock <dir>           required: a held lock directory, e.g. .workers/locks/vl-db.lock
@@ -501,7 +501,7 @@ function isFile(file) {
  */
 export function defaultEditorSource(source) {
   const base = isDirectory(source) ? source : REPO_ROOT;
-  return path.resolve(base, '../../WebEngineTSEditor');
+  return path.resolve(base, '../WebEngineTSEditor');
 }
 
 /**

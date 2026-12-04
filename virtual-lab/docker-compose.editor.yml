@@ -13,8 +13,8 @@ services:
   # ── Editor (static, behind the platform's nginx) ────
   editor:
     build:
-      # Sibling checkout: WebstormProjects/WebEngineTSEditor.
-      context: ../../WebEngineTSEditor
+      context: ..
+      dockerfile: WebEngineTSEditor/Dockerfile
     container_name: VirtualLabEditor
     restart: unless-stopped
     healthcheck:

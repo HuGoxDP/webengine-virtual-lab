@@ -322,12 +322,12 @@ test('DW-4.6: the default source is the sibling of a local source, else of this 
   try {
     const source = path.join(layout, 'work', 'repo');
     mkdirSync(source, { recursive: true });
-    const expected = path.resolve(source, '../../WebEngineTSEditor');
-    assert.equal(defaultEditorSource(source), path.resolve(source, '../../WebEngineTSEditor'));
-    assert.equal(defaultEditorSource('https://example.invalid/repo.git'), path.resolve(REPO_ROOT, '../../WebEngineTSEditor'));
+    const expected = path.resolve(source, '../WebEngineTSEditor');
+    assert.equal(defaultEditorSource(source), path.resolve(source, '../WebEngineTSEditor'));
+    assert.equal(defaultEditorSource('https://example.invalid/repo.git'), path.resolve(REPO_ROOT, '../WebEngineTSEditor'));
 
     // makeEditorSource creates a random dir; the resolved default must be the
-    // exact `<source>/../../WebEngineTSEditor` path, so create that one too.
+    // exact `<source>/../WebEngineTSEditor` path, so create that one too.
     mkdirSync(expected, { recursive: true });
     writeFileSync(path.join(expected, 'Dockerfile'), 'FROM node:20-alpine\n');
     const h = harness();

@@ -7,7 +7,7 @@
 //
 // Uses the locally installed Edge (`channel: "msedge"`) rather than a
 // Playwright-managed browser, so nothing has to be downloaded. Playwright itself
-// is borrowed from testv/virtual-lab/e2e, the one place in the ecosystem that
+// is borrowed from virtual-lab/e2e, the one place in the ecosystem that
 // already depends on it.
 //
 //   node scripts/shoot.mjs <url> <out.png> [waitMs] [clip] [scale] [--do "steps"]
@@ -32,7 +32,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E2E = process.env.SHOOT_PLAYWRIGHT_DIR ?? resolve(HERE, "../../testv/virtual-lab/e2e");
+const E2E = process.env.SHOOT_PLAYWRIGHT_DIR ?? resolve(HERE, "../../virtual-lab/e2e");
 const require = createRequire(resolve(E2E, "package.json"));
 const { chromium } = require("playwright");
 

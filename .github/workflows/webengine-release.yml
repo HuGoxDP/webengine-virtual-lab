@@ -34,6 +34,9 @@ jobs:
   release:
     name: Publish GitHub Release
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: WebEngineTS
 
     steps:
       # persist-credentials: false keeps this job's contents:write token out of
