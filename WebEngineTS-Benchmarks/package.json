@@ -1,0 +1,16 @@
+{
+  "name": "webenginets-benchmarks",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reproducible benchmark suite for the WebEngineTS browser 3D engine",
+  "type": "module",
+  "scripts": {
+    "start": "serve .",
+    "aggregate": "node aggregate.mjs",
+    "aggregate:runs": "node aggregate.mjs results/laptop-rtx3050 --runs"
+  },
+  "devDependencies": {
+    "serve": "^14.2.0"
+  },
+  "license": "MIT"
+}

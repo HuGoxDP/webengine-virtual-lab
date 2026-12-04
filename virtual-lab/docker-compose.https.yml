@@ -1,0 +1,30 @@
+# docker-compose.https.yml
+#
+# Publishes the stack's own TLS listener (443, built by nginx/make-cert.mjs)
+# next to the plain 80 one:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+#   curl -k https://127.0.0.1:8443/api/health        # the local proof
+#
+# The certificate is the self-signed one the image builds — `curl -k` (or a
+# browser warning) is expected. A production host mounts its own certificate
+# and its own ports here; that, with the off-host backup target, is P5b's.
+
+services:
+
+  backend:
+    environment:
+      # B6: this is the listener TLS actually terminates on, so a credential is
+      # accepted only here. Plain :80 keeps answering public routes.
+      REQUIRE_HTTPS: "true"
+
+  frontend:
+    ports:
+      - "${HTTPS_PORT:-8443}:443"
+    environment:
+      # P5b D2 / P5f: the entrypoint renderer (nginx/10-https-redirect.sh) turns
+      # this into the http→https 301 include. Set but EMPTY = redirect off;
+      # unset = the published TLS port (HTTPS_PORT, else 8443), so one
+      # HTTPS_PORT owns both the binding and the redirect target. The outer
+      # `-` (not `:-`) is what lets a deliberate blank reach the container.
+      HTTPS_REDIRECT_PORT: ${HTTPS_REDIRECT_PORT-${HTTPS_PORT:-8443}}

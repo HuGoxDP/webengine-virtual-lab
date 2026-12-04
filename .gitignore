@@ -1,0 +1,25 @@
+# Dependencies and build output (every project)
+node_modules/
+dist/
+.angular/
+coverage/
+out-tsc/
+*.tgz
+
+# Secrets: only .env.example is tracked
+.env
+.env.*
+!.env.example
+
+# Logs and OS / IDE files
+*.log
+logs/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local tooling output
+graphify-out/
+.claude/settings.local.json

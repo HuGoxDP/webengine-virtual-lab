@@ -1,0 +1,111 @@
+<!-- path: src/app/pages/viewer/viewer.component.html -->
+
+<div class="viewer-container">
+
+  <!-- The sandboxed player frame is put here by PlayerHost; the scenario runs inside it, never in this page. -->
+  <div #playerHost class="player-host"></div>
+
+  <!-- Running: the HUD floats over the frame; pause, FPS and the Space hint come from the player. -->
+  @if (state() === 'running') {
+    <vl-viewer-hud
+      [title]="scenarioTitle()"
+      [fps]="fps()"
+      [paused]="paused()"
+      [canPause]="canPause()"
+      [canRestart]="canRestart()"
+      (exit)="exit()"
+      (togglePause)="togglePause()"
+      (restart)="restart()"
+      (fullscreen)="toggleFullscreen()"
+    />
+  }
+
+  <!-- LMS launch only (?lti=1): submit / finish, view mode, the grade. Never rendered on the public viewer. -->
+  @if (ltiMode() && state() === 'running') {
+    <vl-lti-submit [result]="ltiResult()" />
+  }
+
+  <!--
+    Which engine build the player runs. Only under ?diag=1. The page holds no engine, so the build is
+    asked of the player once the scenario is running and appears about a second later; there is
+    nothing to ask on the unsupported or error screens.
+  -->
+  @if (buildStampVisible() && engineBuild()) {
+    <div class="build-badge">{{ engineBuild() }}</div>
+  }
+
+  <!-- Orientation hint (portrait phones) -->
+  @if (state() === 'running') {
+    <div class="orientation-hint">
+      <vl-icon name="arrows-clockwise" size="18" />
+      <p>Поверніть пристрій горизонтально для кращого огляду</p>
+    </div>
+  }
+
+  <!-- Loading -->
+  @if (isLoading()) {
+    <vl-viewer-loading
+      class="loading-overlay"
+      [title]="scenarioTitle()"
+      [percent]="progressPercent()"
+      [loadedBytes]="loadedBytes()"
+      [totalBytes]="totalBytes()"
+      [stage]="stage()"
+      (cancel)="exit()"
+    />
+  }
+
+  <!-- WebGL2 unavailable -->
+  @if (state() === 'unsupported') {
+    <div class="overlay error-overlay">
+      <div class="error-content" role="alert">
+        <vl-icon class="error-icon" name="warning-circle" size="40" />
+        <h1>Браузер не підтримує WebGL 2</h1>
+        <p class="text-muted">
+          Для 3D-сценаріїв потрібен WebGL 2. Спробуйте актуальну версію
+          Chrome, Firefox, Edge або Safari 15+ і переконайтесь, що апаратне
+          прискорення увімкнено в налаштуваннях браузера.
+        </p>
+        <button type="button" class="btn btn-secondary" (click)="goBack()">
+          <vl-icon name="arrow-left" size="15" />Повернутись до каталогу
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- WebGL context lost -->
+  @if (contextLost()) {
+    <div class="overlay error-overlay">
+      <div class="error-content" role="alert">
+        <vl-icon class="error-icon" name="lightning" size="40" />
+        <h1>Графічний контекст втрачено</h1>
+        <p class="text-muted">
+          Браузер скинув WebGL-контекст — таке трапляється при переході в режим
+          сну, оновленні драйвера або нестачі відеопам'яті. Сцену потрібно
+          завантажити заново.
+        </p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" (click)="reloadPage()">
+            <vl-icon name="arrow-counter-clockwise" size="15" />Перезавантажити
+          </button>
+          <button type="button" class="btn btn-secondary" (click)="goBack()">До каталогу</button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Error -->
+  @if (state() === 'error') {
+    <div class="overlay error-overlay">
+      <div class="error-content" role="alert">
+        <vl-icon class="error-icon" name="warning" size="40" />
+        <h1>Помилка завантаження</h1>
+        <p class="text-muted">{{ errorMessage() }}</p>
+        <button type="button" class="btn btn-secondary" (click)="goBack()">
+          <vl-icon name="arrow-left" size="15" />Повернутись до каталогу
+        </button>
+      </div>
+    </div>
+  }
+
+</div>

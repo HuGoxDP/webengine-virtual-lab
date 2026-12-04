@@ -1,0 +1,67 @@
+// path: src/app/pages/catalog/catalog.component.scss
+// Prototype screen 2a. Colours, spacing and radii are Nocturne tokens; only layout lives here.
+
+:host { display: flex; flex-direction: column; min-height: 100vh; background: var(--color-bg); }
+
+$gutter: clamp(14px, 4vw, 40px);
+
+// ── header slots ──
+.search {
+  position: relative; display: flex; align-items: center; flex: 1 1 210px; max-width: 320px; min-width: 0;
+}
+.search-icon { position: absolute; left: 10px; opacity: 0.55; pointer-events: none; }
+.search-input { padding-left: 31px; padding-right: 32px; }
+.search-clear {
+  position: absolute; right: 6px; display: grid; place-items: center; width: 22px; height: 22px;
+  border: 0; border-radius: 50%; cursor: pointer; color: var(--color-text);
+  background: color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+.account { flex: none; }
+
+// ── list ──
+// :host is a column flex box and the auto side margins switch off its default stretch, so without
+// width: 100% the column shrink-wraps to its widest child (the chip row) and overflows a phone.
+.catalog-main { width: 100%; max-width: 1180px; margin: 0 auto; padding: clamp(20px, 3vw, 32px) $gutter 64px; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); }
+.toolbar-title { margin: 0 auto 0 0; font-size: clamp(20px, 2.4vw, 27px); }
+.sort { display: flex; align-items: center; gap: var(--space-2); }
+.sort-label { font-size: 12px; }
+
+// The chip row scrolls sideways on a narrow screen instead of wrapping into a tall block.
+.chips {
+  display: flex; gap: var(--space-2); margin-bottom: var(--space-3); padding-bottom: var(--space-2);
+  overflow-x: auto; scrollbar-width: thin;
+}
+.chip {
+  flex: none; border-radius: 20px; font-size: 13px; border-color: var(--color-divider);
+  &.is-active {
+    color: var(--color-accent); border-color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  }
+}
+.chip-count { opacity: 0.6; margin-left: 2px; font-variant-numeric: tabular-nums; }
+
+.found { font-size: 12px; margin-bottom: var(--space-6); color: color-mix(in srgb, var(--color-text) 60%, transparent); }
+
+.grid {
+  display: grid; gap: clamp(12px, 1.6vw, 20px);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr));
+}
+
+.state {
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-4);
+  padding: 72px 20px; text-align: center;
+  > vl-icon { color: color-mix(in srgb, var(--color-text) 34%, transparent); }
+}
+.loading-state { padding: 40px 20px; }
+.state-title { font-family: var(--font-heading); font-size: 18px; }
+.state-text { margin: 0; max-width: 44ch; font-size: 13px; line-height: 1.6; }
+
+.spinner {
+  width: 28px; height: 28px; border-radius: 50%;
+  border: 2px solid var(--color-divider); border-top-color: var(--color-accent);
+  animation: vl-orbit 0.8s linear infinite;
+}
+
+.more { display: flex; justify-content: center; margin-top: var(--space-8); }

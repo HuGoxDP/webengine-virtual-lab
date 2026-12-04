@@ -1,0 +1,158 @@
+# docker-compose.yml
+# Запуск:      docker compose up --build -d
+# Остановка:   docker compose down
+# Сброс БД:    docker compose down -v
+# Логи:        docker compose logs -f
+
+services:
+
+  # ── PostgreSQL ──────────────────────────────────────
+  database:
+    image: postgres:16-alpine
+    container_name: VirtualLabDatabase
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - virtual_lab_pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 1g
+
+  # ── Backend API (Express) ───────────────────────────
+  backend:
+    build: ./backend
+    container_name: VirtualLabBackend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      PORT: ${API_PORT}
+      ADMIN_TOKEN: ${ADMIN_TOKEN}
+      # How many proxies sit in front of the API (nginx = 1): which X-Forwarded-For entry the rate limiters believe.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      # B6: accept a bearer token only over HTTPS. Off by default (today's behaviour);
+      # docker-compose.https.yml sets it, because that is the listener TLS is on.
+      REQUIRE_HTTPS: ${REQUIRE_HTTPS:-}
+      # LTI 1.3 tool (optional; /api/lti answers 503 while LTI_PUBLIC_URL is empty). See .env.example.
+      LTI_PUBLIC_URL: ${LTI_PUBLIC_URL:-}
+      LTI_REGISTRATION_SECRET: ${LTI_REGISTRATION_SECRET:-}
+      LTI_TOOL_KEY_FILE: /srv/lti/tool-key.pem
+      # Optional limits; an empty value falls back to the backend default.
+      AUTHOR_UPLOADS_PER_HOUR: ${AUTHOR_UPLOADS_PER_HOUR:-}
+      AUTHOR_PREVIEWS_PER_HOUR: ${AUTHOR_PREVIEWS_PER_HOUR:-}
+      AUTH_FAILURES_PER_WINDOW: ${AUTH_FAILURES_PER_WINDOW:-}
+      MAX_ENTRY_BYTES: ${MAX_ENTRY_BYTES:-}
+      MAX_ARCHIVE_ENTRIES: ${MAX_ARCHIVE_ENTRIES:-}
+    volumes:
+      # Content-addressed archives. Written here, served by nginx.
+      - virtual_lab_archives:/srv/archives
+      # The LTI tool's RSA key, generated on first start and kept across rebuilds.
+      - virtual_lab_lti:/srv/lti
+      # Per-asset store for streamed scenarios — the same idea at a finer grain.
+      - virtual_lab_assets:/srv/assets
+      # Cover images, content-addressed like the archives. Written here, served by nginx.
+      - virtual_lab_previews:/srv/previews
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:${API_PORT}/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512m
+
+  # ── Nginx + Frontend ────────────────────────────────
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: VirtualLabFrontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT}:80"
+    environment:
+      # LMS origins allowed to frame /lti/pick (Moodle's "Select content" iframe); 'self' = nobody. See .env.example.
+      LTI_FRAME_ANCESTORS: ${LTI_FRAME_ANCESTORS:-'self'}
+    volumes:
+      # Read-only: nginx serves archives, Express never streams their bytes.
+      - virtual_lab_archives:/srv/archives:ro
+      - virtual_lab_assets:/srv/assets:ro
+      - virtual_lab_previews:/srv/previews:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256m
+
+  # ── Backup: nightly dump + volume copies ───────────
+  # What runs, on what schedule, with what retention lives here in the repo, so
+  # a production host reuses the same procedure (the off-host target is P5b).
+  # A manual run: docker compose run --rm -e BACKUP_RUN_ONCE=1 backup
+  backup:
+    build: ./backup
+    container_name: VirtualLabBackup
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: database
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      # P5c: fixed container path — the mount below lands at /backups, so
+      # backup.mjs must always write there. BACKUP_DIR from .env/shell selects
+      # ONLY the host mount source; this literal also overrides the same key
+      # arriving via env_file (Compose precedence: environment > env_file).
+      BACKUP_DIR: /backups
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_SCHEDULE_HOURS: ${BACKUP_SCHEDULE_HOURS:-24}
+    volumes:
+      # Where the backups land: a local directory for the local stack, a mounted
+      # off-host target on the host that runs this (P5b). Never inside pgdata.
+      - ${BACKUP_DIR:-./backup/out}:/backups
+      # Read-only copies. pgdata is NOT mounted: the database is dumped
+      # logically (backup/backup.mjs), which is crash-consistent.
+      - virtual_lab_archives:/volumes/archives:ro
+      - virtual_lab_assets:/volumes/assets:ro
+      - virtual_lab_previews:/volumes/previews:ro
+      - virtual_lab_lti:/volumes/lti:ro
+    depends_on:
+      database:
+        condition: service_healthy
+
+volumes:
+  virtual_lab_pgdata:
+    name: virtual_lab_pgdata
+  virtual_lab_archives:
+    name: virtual_lab_archives
+  virtual_lab_assets:
+    name: virtual_lab_assets
+  virtual_lab_lti:
+    name: virtual_lab_lti
+  virtual_lab_previews:
+    name: virtual_lab_previews

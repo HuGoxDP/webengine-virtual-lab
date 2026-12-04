@@ -1,0 +1,35 @@
+import { test, expect, vi } from "vitest";
+import { Canvas } from "../../src/engine/core/ui/Canvas";
+import { LayoutElement } from "../../src/engine/core/ui/LayoutElement";
+import { LayoutGroup, VerticalLayoutGroup } from "../../src/engine/core/ui/LayoutGroup";
+import { RectTransform } from "../../src/engine/core/ui/RectTransform";
+import { GameObject } from "../../src/engine/core/GameObject";
+import { Rect } from "../../src/engine/core/math/Rect";
+
+test("child sits at panel top-left with default pivot", () => {
+    Canvas._reset(); LayoutGroup._reset();
+    const canvasGO = new GameObject("Canvas");
+    const canvas = canvasGO.addComponent(Canvas);
+    vi.spyOn(canvas, "width", "get").mockReturnValue(800);
+    vi.spyOn(canvas, "height", "get").mockReturnValue(600);
+    const panelGO = new GameObject("Panel");
+    panelGO.transform.setParent(canvasGO.transform);
+    const prt = panelGO.addComponent(RectTransform);
+    prt.anchorMin.set(0, 0); prt.anchorMax.set(0, 0);
+    prt.anchoredPosition.set(300, 200);
+    prt.sizeDelta.set(400, 300);
+    console.log("pivot", prt.pivot.x, prt.pivot.y);
+    const g = panelGO.addComponent(VerticalLayoutGroup);
+    g.childForceExpandCross = false;
+    const cgo = new GameObject("C");
+    cgo.transform.setParent(panelGO.transform);
+    const rt = cgo.addComponent(RectTransform);
+    rt.sizeDelta.set(100, 40);
+    const el = cgo.addComponent(LayoutElement);
+    el.preferredWidth = 100; el.preferredHeight = 40;
+    LayoutGroup._updateAll();
+    const p = prt.getScreenRect(new Rect()), c = rt.getScreenRect(new Rect());
+    console.log("panel", p.x, p.y, p.width, p.height, "child", c.x, c.y, c.width, c.height);
+    expect(c.x).toBeCloseTo(p.x);
+    expect(c.y).toBeCloseTo(p.y);
+});

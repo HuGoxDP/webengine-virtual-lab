@@ -1,0 +1,28 @@
+{
+  "name": "scenario-creator",
+  "version": "1.0.0",
+  "description": "Centralized builder for WebEngineTS scenarios",
+  "main": "index.js",
+  "scripts": {
+    "build": "node build-package.mjs",
+    "build:all": "node build-package.mjs --all",
+    "build:list": "node build-package.mjs --list",
+    "test": "node --test tests/*.test.mjs",
+    "manifest": "node build-manifest.mjs",
+    "manifest:all": "node build-manifest.mjs --all",
+    "manifest:verify": "node build-manifest.mjs --verify",
+    "manifest:verify-fetch": "node build-manifest.mjs --verify-fetch",
+    "manifest:verify-render": "node verify-render.mjs",
+    "clean:release": "powershell -NoProfile -Command \"if (Test-Path 'ReleaseScenarios') { Remove-Item -Recurse -Force 'ReleaseScenarios\\*' }\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "WebEngineTS": "https://github.com/HuGoxDP/WebEngineTS/releases/download/v0.3.0/WebEngineTS-0.3.0.tgz"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2"
+  }
+}

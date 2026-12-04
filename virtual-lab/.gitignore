@@ -1,0 +1,60 @@
+/.vscode/extensions.json
+/.vscode/launch.json
+/.vscode/tasks.json
+/.idea/copilot.data.migration.agent.xml
+/.idea/copilot.data.migration.ask.xml
+/.idea/copilot.data.migration.ask2agent.xml
+/.idea/copilot.data.migration.edit.xml
+/.idea/modules.xml
+/.idea/vcs.xml
+/.idea/virtual-lab.iml
+/.idea/watcherTasks.xml
+/.idea/workspace.xml
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Angular
+.angular/
+dist/
+
+# Logs
+logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Secrets — .env is local only; commit .env.example instead
+.env
+.env.*
+!.env.example
+
+# Docker
+*.pid
+
+# Optional
+coverage/
+/frontend/.angular/
+/frontend/node_modules/
+
+# Playwright — run artifacts, not sources
+/e2e/test-results/
+/e2e/playwright-report/
+/e2e/blob-report/
+/e2e/.cache/
+
+# Backups land here on a local stack (never committed); production mounts its
+# off-host target at the same place (P5b).
+/backup/out/
+
+# Backups of the scratch restore exercise (never committed)
+/backup/out-scratch/

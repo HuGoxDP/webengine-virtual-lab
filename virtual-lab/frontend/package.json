@@ -1,0 +1,54 @@
+{
+  "name": "university-mock",
+  "version": "0.0.0",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development",
+    "test": "ng test",
+    "icons": "node scripts/build-icons.mjs",
+    "icons:check": "node scripts/build-icons.mjs --check",
+    "check:csp": "node scripts/check-csp-assumptions.mjs dist/university-mock/browser ../nginx/csp.conf",
+    "test:scripts": "node --test scripts/check-csp-assumptions.test.mjs"
+  },
+  "prettier": {
+    "printWidth": 100,
+    "singleQuote": true,
+    "overrides": [
+      {
+        "files": "*.html",
+        "options": {
+          "parser": "angular"
+        }
+      }
+    ]
+  },
+  "private": true,
+  "packageManager": "npm@11.6.2",
+  "dependencies": {
+    "@angular/common": "~21.2.10",
+    "@angular/compiler": "~21.2.10",
+    "@angular/core": "~21.2.10",
+    "@angular/forms": "~21.2.10",
+    "@angular/platform-browser": "~21.2.10",
+    "@angular/router": "~21.2.10",
+    "@types/three": "^0.182.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0",
+    "WebEngineTS": "https://github.com/HuGoxDP/WebEngineTS/releases/download/v0.3.0/WebEngineTS-0.3.0.tgz"
+  },
+  "devDependencies": {
+    "@angular/build": "~21.2.8",
+    "@angular/cli": "~21.2.8",
+    "@angular/compiler-cli": "~21.2.10",
+    "@phosphor-icons/core": "^2.1.1",
+    "@vitest/coverage-v8": "^4.1.10",
+    "jsdom": "^27.1.0",
+    "typescript": "~5.9.2",
+    "vitest": "^4.0.8"
+  },
+  "overrides": {
+    "undici": "^6.23.0"
+  }
+}

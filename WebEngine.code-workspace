@@ -1,0 +1,12 @@
+{
+  "folders": [
+    { "name": "WebEngineTS", "path": "WebEngineTS" },
+    { "name": "ScenarioCreator", "path": "ScenarioCreator" },
+    { "name": "WebEngineTSEditor", "path": "WebEngineTSEditor" },
+    { "name": "virtual-lab", "path": "virtual-lab" },
+    { "name": "planning", "path": "planning" }
+  ],
+  "settings": {
+    "files.exclude": { "**/node_modules": true, "**/dist": true, "**/.angular": true }
+  }
+}

@@ -1,0 +1,14 @@
+* text=auto
+
+# Shell scripts run inside Linux containers: a CRLF checkout breaks the shebang.
+*.sh text eol=lf
+
+# cmd.exe misparses LF-only batch files.
+*.cmd text eol=crlf
+
+*.glb binary
+*.wasm binary
+*.ktx2 binary
+*.zip binary
+*.png binary
+*.jpg binary
