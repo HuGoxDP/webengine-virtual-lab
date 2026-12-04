@@ -99,7 +99,12 @@ virtual-lab/
 
 ### Крок 1: Отримати файли
 
-Скопіювати всю папку `virtual-lab/` на сервер будь-яким способом (git clone, scp, rsync, флешка).
+Клонувати монорепозиторій і перейти в теку платформи (образ frontend збирає рушій з `WebEngineTS/`, тож потрібен весь репозиторій, а не лише `virtual-lab/`):
+
+```bash
+git clone https://github.com/HuGoxDP/webengine-virtual-lab.git
+cd webengine-virtual-lab/virtual-lab
+```
 
 Повна інструкція для адміністратора університету (секрети, оновлення, HTTPS,
 бекапи, перевірка `npm run selfhost-check`) — **[`docs/self-host.md`](docs/self-host.md)**.
@@ -107,7 +112,7 @@ virtual-lab/
 ### Крок 2: Запустити
 
 ```bash
-cd virtual-lab
+# з теки virtual-lab/ (крок 1)
 docker compose up --build -d
 ```
 
@@ -347,7 +352,13 @@ curl -X POST http://localhost:8044/api/admin/storage/gc \
 `db/init.sql` створює **порожній** каталог — це нормально, а не збій. SQL не може покласти
 файл у том архівів, тому засіяти робочий рядок звідти неможливо в принципі.
 
-Каталог наповнюється з релізу ScenarioCreator:
+Каталог наповнюється з релізу ScenarioCreator. Найпростіше — одна команда (з `virtual-lab/`, потрібен `ADMIN_TOKEN` у `.env`):
+
+```bash
+docker compose --profile seed run --rm seed
+```
+
+Вручну:
 
 ```bash
 cd backend

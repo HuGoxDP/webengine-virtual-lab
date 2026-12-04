@@ -24,8 +24,8 @@ Angular-фронтенд за nginx, усе в Docker Compose.
 ## Встановлення
 
 ```bash
-git clone <url-репозиторію> virtual-lab
-cd virtual-lab
+git clone https://github.com/HuGoxDP/webengine-virtual-lab.git
+cd webengine-virtual-lab/virtual-lab
 cp .env.example .env
 ```
 
@@ -135,8 +135,15 @@ curl http://localhost:8044/api/health
 
 ### Наповнення каталогу
 
-Сценарії живуть у репозиторії **ScenarioCreator**, не тут. Публікація релізу:
-`cd backend && npm run publish:release` (див. `docs/publish-api.md`).
+Сценарії живуть у теці `ScenarioCreator/` монорепозиторію. Найпростіше засіяти
+каталог одним контейнером (з `virtual-lab/`; збирає релізні ZIP із джерел і
+публікує їх через адмін-API з вашим `ADMIN_TOKEN`; повторний запуск безпечний):
+
+```bash
+docker compose --profile seed run --rm seed
+```
+
+Альтернатива вручну: `cd backend && npm run publish:release` (див. `docs/publish-api.md`).
 
 ## Оновлення
 
