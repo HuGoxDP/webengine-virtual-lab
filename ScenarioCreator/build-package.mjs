@@ -1,4 +1,5 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
@@ -61,9 +62,21 @@ function parseArgs() {
     let ktx2 = false;
     let strict = false;
     let includeTests = false;
+    let dir = null;
+    let out = null;
+    let engineTypes = null;
 
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
+        if (arg === "--dir" || arg === "--out" || arg === "--engine-types") {
+            const value = args[i + 1];
+            if (!value || value.startsWith("--")) throw new Error(`Expected a path after ${arg}`);
+            i += 1;
+            if (arg === "--dir") dir = path.resolve(value);
+            else if (arg === "--out") out = path.resolve(value);
+            else engineTypes = path.resolve(value);
+            continue;
+        }
         if (arg === "--list") {
             listOnly = true;
             continue;
@@ -98,6 +111,10 @@ function parseArgs() {
         throw new Error(`Unknown argument: ${arg}`);
     }
 
+    if (Boolean(dir) !== Boolean(out)) {
+        throw new Error("--dir <scenario folder> and --out <zip path> go together.");
+    }
+
     return {
         listOnly,
         buildAll,
@@ -105,6 +122,9 @@ function parseArgs() {
         ktx2,
         strict,
         includeTests,
+        dir,
+        out,
+        engineTypes,
     };
 }
 
@@ -172,7 +192,7 @@ function detectEntryPoint(scriptsDir) {
     return relativeTsPath.replace(/\.ts$/, ".js");
 }
 
-function compileScenarioTypescript(scenarioDir, scriptsDir, distDir) {
+function compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings = null) {
     const tscPath = path.join(rootDir, "node_modules", "typescript", "lib", "tsc.js");
     if (!existsSync(tscPath)) {
         throw new Error("TypeScript is not installed at root. Run: npm install");
@@ -184,6 +204,14 @@ function compileScenarioTypescript(scenarioDir, scriptsDir, distDir) {
     }
 
     const outScriptsDir = path.join(distDir, "scripts");
+    // `--dir` mode resolves "WebEngineTS" from a re-export of the chosen typings (the runtime import
+    // is the host's import map), so a folder outside this repo compiles too. baseUrl is deprecated
+    // in TS 6, hence ignoreDeprecations.
+    const shimDir = typings ? mkdtempSync(path.join(tmpdir(), "scenario-shim-")) : null;
+    if (shimDir) {
+        const target = typings.replaceAll("\\", "/").replace(/\.d\.ts$/, "");
+        writeFileSync(path.join(shimDir, "WebEngineTS.d.ts"), `export * from ${JSON.stringify(target)};\n`);
+    }
     const tscArgs = [
         tscPath,
         "--pretty", "false",
@@ -203,13 +231,18 @@ function compileScenarioTypescript(scenarioDir, scriptsDir, distDir) {
         "--outDir", outScriptsDir,
         "--rootDir", scriptsDir,
         "--skipLibCheck",
+        ...(shimDir ? ["--ignoreDeprecations", "6.0", "--baseUrl", shimDir] : []),
         ...tsFiles,
     ];
 
-    execFileSync(process.execPath, tscArgs, {
-        cwd: scenarioDir,
-        stdio: "inherit",
-    });
+    try {
+        execFileSync(process.execPath, tscArgs, {
+            cwd: scenarioDir,
+            stdio: "inherit",
+        });
+    } finally {
+        if (shimDir) rmSync(shimDir, { recursive: true, force: true });
+    }
 }
 
 function findBash() {
@@ -303,21 +336,23 @@ function runKtx2Conversion(scenarioDir) {
  * @param scenarioDir absolute path to the scenario folder
  * @param ktx2 whether to also emit compressed textures
  * @param kind "production" or "test" — decides which release folder it lands in
+ * @param zipOut explicit archive path (`--dir`/`--out`); replaces the release folder choice
+ * @param typings `.d.ts` that "WebEngineTS" resolves to (`--dir` mode); null = node_modules as usual
  */
-function buildScenario(scenarioDir, ktx2, kind) {
+function buildScenario(scenarioDir, ktx2, kind, zipOut, typings = null) {
     const scenarioName = path.basename(scenarioDir);
     const scriptsDir = path.join(scenarioDir, "scripts");
     const distDir = path.join(scenarioDir, "dist");
     const assetsDir = path.join(scenarioDir, "assets");
     const entryPoint = detectEntryPoint(scriptsDir);
     const outRoot = kind === "test" ? testReleaseRoot : releaseRoot;
-    mkdirSync(outRoot, { recursive: true });
-    const zipPath = path.join(outRoot, `${scenarioName}.zip`);
+    const zipPath = zipOut ?? path.join(outRoot, `${scenarioName}.zip`);
+    mkdirSync(path.dirname(zipPath), { recursive: true });
 
     console.log(`\n[build] ${scenarioName}`);
 
     rmSync(distDir, { recursive: true, force: true });
-    compileScenarioTypescript(scenarioDir, scriptsDir, distDir);
+    compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings);
 
     const compiledScriptsDir = path.join(distDir, "scripts");
     const scriptEntries = findJsFiles(compiledScriptsDir)
@@ -400,6 +435,19 @@ function buildScenario(scenarioDir, ktx2, kind) {
     console.log(`[ok] Created ${zipPath}`);
 }
 
+const options = parseArgs();
+strictKtx2 = options.strict;
+
+// One folder to one chosen archive: no scenario roots, no release folder (used by WebEngineTS-Agent).
+if (options.dir) {
+    if (!existsSync(path.join(options.dir, "scripts"))) {
+        throw new Error(`${options.dir} has no scripts/ folder, so it is not a scenario.`);
+    }
+    const typings = options.engineTypes ?? path.join(rootDir, "node_modules", "WebEngineTS", "dist", "WebEngineTS.d.ts");
+    buildScenario(options.dir, options.ktx2, "test", options.out, typings);
+    process.exit(0);
+}
+
 if (!existsSync(scenariosRoot) && !existsSync(testScenariosRoot)) {
     throw new Error(
         `No scenario roots found. Expected ${scenariosRoot} or ${testScenariosRoot}.`
@@ -408,8 +456,6 @@ if (!existsSync(scenariosRoot) && !existsSync(testScenariosRoot)) {
 
 mkdirSync(releaseRoot, { recursive: true });
 
-const options = parseArgs();
-strictKtx2 = options.strict;
 const scenarioMap = getScenarioMap();
 const availableNames = [...scenarioMap.keys()].sort();
 

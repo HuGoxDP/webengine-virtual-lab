@@ -1,0 +1,25 @@
+{
+  "name": "webengine-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser driver, scenario-run CLI, webengine-mcp server and wetools CLI for AI tooling over WebEngineTS scenarios",
+  "type": "module",
+  "bin": {
+    "scenario-run": "bin/scenario-run.mjs",
+    "webengine-mcp": "bin/webengine-mcp.mjs",
+    "wetools": "bin/wetools.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": ["src/engine/index.ts"],
+  "name": "WebEngineTS API",
+  "readme": "none",
+  "tsconfig": "tsconfig.build.json",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "excludeExternals": true,
+  "skipErrorChecking": true,
+  "logLevel": "Error"
+}

@@ -13,6 +13,7 @@ own `CLAUDE.md`; its rules apply to its files.
 | `WebEngineTSEditor/` | scenario editor (`app/` Angular) |
 | `ScenarioCreator/` | scenario content + ZIP builder |
 | `WebEngineTS-Benchmarks/` | benchmark harness |
+| `WebEngineTS-Agent/` | AI tooling: scenario-run, webengine-mcp, wetools |
 | `planning/` | plan, task cards, roadmap, changelog, gap registry |
 
 Rules:

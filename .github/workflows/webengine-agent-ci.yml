@@ -1,0 +1,65 @@
+# Tests of the AI tooling (scenario-run, webengine-mcp, wetools) on every push
+# and pull request that touches WebEngineTS-Agent/.
+#
+# WHAT IT COVERS
+#   Everything that needs no browser: argument and path validation, the report
+#   shape, the MCP server driven through the SDK client, the CLI, the static
+#   server's binding. Real-browser tests skip themselves with WETOOLS_BROWSER=0,
+#   and the Kepler tests skip without ScenarioCreator/Scenarios/Kepler. No engine
+#   bundle is needed either: the tools use fakes and hand-built ZIP fixtures.
+#
+# WHAT IT LEAVES OUT, ON PURPOSE
+#   Playwright and Edge. Running a scenario headlessly is checked locally and
+#   recorded in WebEngineTS-Agent/docs/transcripts/.
+
+name: WebEngineTS-Agent CI
+
+on:
+  push:
+    branches: ['**']
+    paths: ['WebEngineTS-Agent/**', '.github/workflows/webengine-agent-ci.yml']
+  pull_request:
+    paths: ['WebEngineTS-Agent/**', '.github/workflows/webengine-agent-ci.yml']
+  workflow_dispatch:
+
+# A newer push to the same branch (or PR) cancels the run still going for the
+# older one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only, stated rather than inherited. Nothing here writes to the repo.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (no browser)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: WebEngineTS-Agent
+
+    steps:
+      # persist-credentials: false keeps the token out of .git/config while
+      # `npm ci` runs third-party install scripts. Nothing here uses git after
+      # the checkout.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Node 22: the tools need 22.2+ and `node --test` must expand the glob.
+      # No npm cache, like scenariocreator-ci.yml: 2 runtime dependencies,
+      # installed fresh in seconds.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Test
+        env:
+          WETOOLS_BROWSER: '0'
+        run: npm test

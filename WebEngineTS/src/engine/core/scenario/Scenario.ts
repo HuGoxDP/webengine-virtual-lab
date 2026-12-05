@@ -1,5 +1,6 @@
 // path: src/engine/core/scenario/Scenario.ts
 
+import { HostLock } from "../diagnostics/HostLock.ts";
 import JSZip from "jszip";
 import { EngineObject } from "../EngineObject.ts";
 import { _isEditMode } from "../_PlayMode.ts";
@@ -526,6 +527,10 @@ export class Scenario extends EngineObject {
      * entry's `awake()`, not only the entry module's import graph.
      */
     public async run(): Promise<void> {
+        // Before any scenario script is imported: from here on scenario code cannot open
+        // log capture or the runtime bridge. A host opens them before run().
+        HostLock.freeze();
+
         // Edit mode refuses a scenario outright, before anything is created: a
         // scenario is a play-mode world, and the editor's own scene is on
         // screen. The host must ask for play mode first (the leaf flag, so this

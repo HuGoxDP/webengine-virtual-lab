@@ -54,6 +54,7 @@ function makeEngine(options: { frameCount?: number } = {}) {
         snapshot: () => ({ renderer: { estimatedTextureVramBytes: 100, estimatedGeometryVramBytes: 20, estimatedRenderTargetVramBytes: 3 } }),
     };
     const scenario: { onResult: ((r: { score: number; completed: boolean }) => void) | null; engineModuleUrl: string | null } = { onResult: null, set engineModuleUrl(url: string | null) { log.push(`engineModuleUrl=${url}`); } };
+    const bridge = { lockHost: vi.fn(() => log.push("hostLocked")) };
     const texture = { set ktx2TranscoderPath(path: string) { log.push(`ktx2=${path}`); } };
     const load = vi.fn(async (_input: unknown, onProgress: (p: { progress: number; currentOperation: string }) => void) => {
         log.push("scenario-loading");
@@ -67,7 +68,7 @@ function makeEngine(options: { frameCount?: number } = {}) {
         loadScenarioFromManifest = load;
     }
     const engine = {
-        Application, MemoryProfiler: profiler, Scenario: scenario, Texture2D: texture,
+        Application, MemoryProfiler: profiler, Scenario: scenario, RuntimeBridge: bridge, Texture2D: texture,
         AudioManager: { resume: vi.fn(async () => undefined) },
         BuildInfo: { version: "0.1.0-test", builtAt: "2026-10-25T00:00:00.000Z" },
         Time: {
@@ -274,10 +275,18 @@ describe("driving the engine", () => {
         const p = await runningPlayer({ diag: false });
 
         expect(p.e.log).toEqual([
-            "allowed=false", "ktx2=" + BASIS_URL, `engineModuleUrl=${ENGINE_URL}`, "app", "scenario-loading",
+            "hostLocked", "allowed=false", "ktx2=" + BASIS_URL, `engineModuleUrl=${ENGINE_URL}`, "app", "scenario-loading",
         ]);
         expect(p.e.profiler.enableToggle).not.toHaveBeenCalled();
         expect(p.e.profiler.showOverlay).not.toHaveBeenCalled();
+    });
+
+    test("DW-2.3: the host lock is frozen first, before any scenario code, and the bridge is never exposed", async () => {
+        const p = await runningPlayer({ diag: true });
+
+        expect(p.e.log[0]).toBe("hostLocked");
+        expect(p.e.log.indexOf("hostLocked")).toBeLessThan(p.e.log.indexOf("scenario-loading"));
+        expect((globalThis as Record<string, unknown>).__webengine_bridge__).toBeUndefined();
     });
 
     test("diag true: the lock is NOT closed and the overlay is enabled after the load", async () => {

@@ -26,7 +26,7 @@ cd WebEngineTSEditor/app && npm ci && npm run build
 ```
 
 (Кожен рядок виконується з кореня репозиторію.) Команди рушія: `npm run typecheck`,
-`npm test` (vitest, близько 3150 тестів), `npm run build`, `npm run docs` (typedoc).
+`npm test` (vitest, близько 3200 тестів і `node --test scripts/test/*.test.mjs`), `npm run build`, `npm run docs` (typedoc).
 
 ## Тести
 
@@ -38,6 +38,7 @@ cd WebEngineTSEditor/app && npm ci && npm run build
 | virtual-lab/frontend | `npx ng test --no-watch` | 770/770 |
 | virtual-lab (скрипти) | `npm run test:scripts` | 488 пройшло, 1 пропущено |
 | WebEngineTSEditor/app | `npm run build` | збирається |
+| WebEngineTS-Agent | `WETOOLS_BROWSER=0 npm test` (без браузера) | 123 пройшло |
 | Чистий клон, Docker | `cd virtual-lab && npm run selfhost-check -- --lock <dir> --editor` | 13/13: збирання, health, редактор, бекап, відновлення, e2e smoke 7/7 |
 
 Не запускалися під час передачі: повний e2e-набір Playwright (`virtual-lab/e2e`)
@@ -49,6 +50,7 @@ cd WebEngineTSEditor/app && npm ci && npm run build
 
 - `webengine-ci.yml` — перевірки рушія (зміни в `WebEngineTS/**`)
 - `webengine-release.yml` — випуск за тегом `v*.*.*`
+- `webengine-agent-ci.yml` — тести ШІ-інструментів (`WebEngineTS-Agent/**`): `npm ci` і `WETOOLS_BROWSER=0 npm test`, без браузера
 - `scenariocreator-ci.yml`, `editor-ci.yml`, `virtual-lab-ci.yml` — перевірки відповідних проєктів;
   вони також запускаються при змінах у `WebEngineTS/**`, бо збирають рушій із джерел.
 

@@ -20,6 +20,10 @@ the benchmark suite reads this file to decide whether it has to re-measure.
 
 ### Added
 
+- **`Debug` and host-only log capture.** `Debug.log/warn/error/assert` are plain `console`; `Debug.capture` (`allowHost`, `start`, `stop`, `read(sinceSeq)`) keeps a ring of what a scenario prints or throws, tagged with frame, time and level. It is off by default and refused until the host opens the host lock before the scenario loads; `Scenario.run()` freezes the lock before importing any scenario script, so scenario code can never turn capture on.
+
+- **`RuntimeBridge`: a read-only window for drivers (`globalThis.__webengine_bridge__`, version 1).** A host calls `RuntimeBridge.enable()` before loading a scenario; the object then offers `tree({depth, limit})`, `get(id)`, `logs(sinceSeq)`, `capture(type)`, `memory()`, `types()` and `build()`, each answering `{ ok: true, value } | { ok: false, code, message }` (`no-app`, `not-found`, `no-frame`, `locked`, `error`) and never throwing. Objects are addressed by hierarchy path (`Root/Child[2]`). Nothing is writable. The sandboxed player freezes the lock first thing and never exposes the bridge. Types `WebEngineBridgeV1`, `R`, `TreeNode` and `LogEntry` are exported. Pinned by `tests/RuntimeBridge.test.ts`.
+
 - **A camera can render into a texture (Unity's `RenderTexture`).** `new RenderTexture(width, height, depth = 24, format = RenderTextureFormat.Default)`,
   `Camera.targetTexture`, `Camera.render()` and `Texture2D.readPixels()`. A target is a camera's destination instead
   of the canvas — a mirror, a security monitor, a camera preview, a picture-in-picture view — and showing what it
@@ -139,6 +143,8 @@ the benchmark suite reads this file to decide whether it has to re-measure.
   the editor reads the static one.
 
 ### Fixed
+
+- **One broken component no longer aborts a scene (ENGINE-GAPS G9).** `SceneSerializer.serializeScene` writes a component whose field throws without that field and marks the component with `error`; `deserializeScene` turns a component whose constructor, init or field assignment throws into a logged error and, for a constructor, a `MissingComponent` that keeps the saved data, so the rest of the scene loads. Pinned by `tests/G9ComponentIsolation.test.ts`.
 
 - **`Camera.render()` draws a mesh edited in the same frame.** Since a mesh data write became deferred — it only
   marks its renderer dirty — an on-demand render synced transforms but never flushed, so it handed the backend the

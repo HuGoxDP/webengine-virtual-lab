@@ -20,6 +20,7 @@
   },
   "files": [
     "dist",
+    "docs/ai",
     "CHANGELOG.md"
   ],
   "scripts": {
@@ -27,12 +28,15 @@
     "dev": "rollup -c rollup.config.mjs --watch",
     "typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.player.json && tsc --noEmit -p tsconfig.test.json",
     "clean": "rm -rf dist",
-    "test": "vitest run",
+    "test": "vitest run && node --test scripts/test/*.test.mjs",
+    "test:scripts": "node --test scripts/test/*.test.mjs",
     "size": "node scripts/check-bundle-size.mjs",
     "release:local": "node scripts/release-local.mjs",
     "player-smoke": "node scripts/player-smoke/run.mjs",
     "docs": "typedoc",
     "docs:watch": "typedoc --watch",
+    "docs:ai": "node scripts/llms.mjs",
+    "prepack": "npm run docs:ai",
     "prepublishOnly": "npm run clean && npm run build"
   },
   "peerDependencies": {

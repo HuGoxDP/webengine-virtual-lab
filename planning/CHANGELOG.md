@@ -15,6 +15,18 @@ Dates are commit dates. Anything that changes rendered output or a measured numb
 
 ## WebEngineTS — the engine
 
+### 2026-12-05
+
+- **AI tooling, part 1: an assistant can now run a scenario and see what happened.**
+  The engine gets a host-side `Debug` facade with a log capture that the host must unlock (a scenario
+  cannot open it), and a read-only `RuntimeBridge` that publishes the scene tree, object data, logs and
+  memory report to the host page. The scene serializer now isolates each component, so one script that
+  throws no longer aborts the whole scene (G9). New `docs/ai/` (built by `npm run docs:ai`): a short map,
+  every public signature, a Unity-to-engine name table, a scenario guide with a runnable example, and
+  `api.json`. `release:local` also hands the standalone bundle to WebEngineTS-Agent. The old behavior of
+  every other API is unchanged; no rendered output or measured number moves. Plan
+  `code-foundations/plans/2026-12-04-ai-tooling-foundation.md`.
+
 ### 2026-11-19
 
 - **M0.2hr5 — the V1 pixel probe's case 5 now exercises the real Kepler SweptArea order; stale coverage claims corrected.**
@@ -560,6 +572,12 @@ See `WebEngineTS/CHANGELOG.md` for `[0.1.0]` and the running `[Unreleased]` sect
 
 ## ScenarioCreator — content and packaging
 
+### 2026-12-05
+- **`build-package` can pack one scenario folder to a chosen path.** `--dir <folder> --out <zip>` builds a
+  scenario that lives outside `Scenarios/` (and `--engine-types <path>` points at the engine typings),
+  so the new WebEngineTS-Agent can build whatever an assistant is editing. Existing commands and archives
+  are unchanged.
+
 ### 2026-11-11
 - **ScenarioCreator builds against the released engine, and assets can keep their own guids (A11).**
   The engine dependency moves from the committed tarball to the v0.2.0 release URL, so the lockfile
@@ -746,6 +764,17 @@ See `WebEngineTS/CHANGELOG.md` for `[0.1.0]` and the running `[Unreleased]` sect
 
 ### 2026-07-22
 - Repository initialised, extracted from `WebEngineTS/editor/`.
+
+---
+
+## WebEngineTS-Agent — AI tooling
+
+### 2026-12-05
+- **New repo: tools that let an AI assistant run and inspect a scenario.** `scenario-run` builds, runs
+  headless and prints a report (status, logs, errors, scene tree, memory, screenshots); `webengine-mcp`
+  serves the same session as a stdio MCP server (eleven read-only tools); `wetools` is the CLI twin for
+  agents without MCP. Built by Claude, not the swarm. It is in the clone script, the workspace `.mcp.json`
+  and the university monorepo (with Ukrainian docs and a browser-free CI job).
 
 ---
 

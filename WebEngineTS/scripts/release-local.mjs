@@ -16,6 +16,8 @@
 //   WebEngineTS-Benchmarks     engine/WebEngineTS.standalone.js  (plain bundle copy,
 //                              no npm dependency — it loads the bundle through an
 //                              import map, exactly as the platform does)
+//   WebEngineTS-Agent          engine/WebEngineTS.standalone.js + .d.ts  (same plain copy; its
+//                              browser driver serves the bundle behind an import map)
 //
 // The install uses --no-save, so the consumers' package.json and lockfile stay clean in git.
 //
@@ -40,7 +42,7 @@ import { execSync } from "node:child_process";
 import { existsSync, copyFileSync, readFileSync, writeFileSync, renameSync, unlinkSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { copyTarball, findWorkspaceParent, missingFromTarball, planTargets } from "./lib/release-targets.mjs";
+import { copyTarball, findWorkspaceParent, missingFromTarball, parsePackJson, planTargets } from "./lib/release-targets.mjs";
 
 const ENGINE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PARENT = findWorkspaceParent(ENGINE);
@@ -70,7 +72,7 @@ const { lab, consumers, transcoderTargets, bundleConsumers } = planTargets(PAREN
 
 const run = (cmd, cwd, env) =>
     execSync(cmd, { cwd, stdio: "inherit", env: env ? { ...process.env, ...env } : process.env });
-const runJson = (cmd, cwd) => JSON.parse(execSync(cmd, { cwd }).toString());
+const runJson = (cmd, cwd) => parsePackJson(execSync(cmd, { cwd }).toString());
 
 // The unique local version is decided ONCE, up front, and used twice: passed to
 // the build so the bundle reports it at run time (`BuildInfo.version`), and

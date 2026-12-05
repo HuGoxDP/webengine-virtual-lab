@@ -1,0 +1,111 @@
+# WebEngineTS-Agent
+
+Керування браузером і консольна утиліта, які дають ШІ-асистентові (або скриптові) змогу запустити
+сценарій WebEngineTS і прочитати, що сталося: логи, помилки, дерево сцени, пам'ять і знімки екрана.
+
+Інструмент працює через доступний лише для читання Runtime Bridge рушія
+(`globalThis.__webengine_bridge__`), до якого звертається через Playwright `page.evaluate`.
+Єдиний відкритий порт — статичний сервер на `127.0.0.1`.
+
+## Налаштування
+
+У монорепозиторії Agent уже лежить поруч із рушієм. Команди виконуються з кореня репозиторію:
+
+```
+cd WebEngineTS-Agent && npm install
+cd ../WebEngineTS && npm install && npm run build && npm run release:local   # кладе engine/WebEngineTS.standalone.js і .d.ts в Agent
+cd ../virtual-lab/e2e && npm ci                                           # Playwright (береться звідси, див. нижче)
+cd ../.. && cp WebEngineTS-Agent/.mcp.example.json ./.mcp.json            # коренева конфігурація для MCP-клієнтів
+```
+
+Потрібні Node 22.2+, Microsoft Edge (або `WETOOLS_BROWSER_PATH=<exe на базі Chromium>`) і встановлений
+Playwright. Playwright береться з `virtual-lab/e2e` (як і в скриптах самоперевірки рушія); інше місце
+задають через `PLAYWRIGHT_E2E_DIR`. Для пакування *теки* сценарію потрібен `../ScenarioCreator`
+(або `WETOOLS_SCENARIO_CREATOR`). Інструмент `api_lookup` читає `../WebEngineTS/docs/ai/api.json`
+(його створює `npm run docs:ai` у рушії; шлях можна змінити через `WETOOLS_API_JSON`).
+Якщо немає збірки рушія, Playwright чи браузера, інструмент відповідає `launch-failed` і каже, що встановити.
+
+## scenario-run
+
+```
+node bin/scenario-run.mjs <тека|zip|url> [--frames N] [--shots 0,119] [--json r.json] [--timeout ms] [--gpu]
+```
+
+| Прапорець | Значення |
+|---|---|
+| `--frames N` | скільки кадрів рушія виконати після першого (типово 60) |
+| `--shots i,j` | індекси кадрів (0 — перший, менше за N); зберігаються як `shot-<i>.png` поруч із `--json` або в `./out` |
+| `--json файл` | записати звіт у файл; без нього звіт друкується |
+| `--timeout ms` | ліміт кожного очікування: завантаження, перший кадр, кадри (типово 60000) |
+| `--gpu` | Edge із вікном на справжньому GPU замість програмного рендерингу без вікна |
+
+Коди виходу: `0` — чисто, `1` — сценарій видав помилку або вичерпав час, `2` — збій інструмента, запуску
+чи шляху (тоді тіло містить лише `{tool, version, status, errors}`).
+
+Звіт (`src/types.d.ts`): `status` (`ok` / `error` / `timeout`), `build` (відбиток збірки рушія), `timings`,
+`logs`, `errors` (логи `error` та `exception`, а також помилка завантаження зі стеком), `tree`, `memory`,
+`shots`. Сценарій, що кидає виняток в `awake`, ZIP без маніфеста, будь-який `console.error` і будь-який
+необроблений виняток дають `status: "error"`. Сценарій, що не завантажується або не малює жодного кадру,
+дає `status: "timeout"` із логами, зібраними до цього моменту.
+
+## webengine-mcp і wetools
+
+Та сама `Session` як stdio MCP-сервер (`bin/webengine-mcp.mjs`, ідентифікатор сервера `webengine`) і як CLI
+(`bin/wetools.mjs`): `scenario_build`, `scenario_open`, `scenario_run`, `scene_tree`, `inspect`, `logs`,
+`screenshot`, `memory`, `wait_frames`, `api_lookup`, `session_close`. Лише читання: інструменти запускають і
+спостерігають, але ніколи не змінюють запущений сценарій. Щоб підключити сервер до клієнта, скопіюйте
+`.mcp.example.json` у кореневий `.mcp.json`. `src` обмежений дозволеними коренями (типово — тека, що містить
+цей репозиторій; `--root`, `WETOOLS_ROOTS`) або URL з `http(s)`. Схеми, помилки й приклади:
+[docs/tools.uk.md](docs/tools.uk.md). Перевірені запуски з Claude Code та opencode: `docs/transcripts/`.
+
+Змінні середовища: `WETOOLS_SCENARIO_CREATOR`, `WETOOLS_BROWSER_PATH`, `WETOOLS_BROWSER=0` (для тестів),
+`WETOOLS_ROOTS`, `WETOOLS_API_JSON` (типово `../WebEngineTS/docs/ai/api.json`).
+
+## Session API
+
+```js
+import { createSession } from "webengine-agent";
+const session = await createSession({ gpu: false, timeoutMs: 60000 });
+await session.load("шлях/до/сценарію");   // { ok, value: LoadInfo } | { ok: false, code, message, stack? }
+await session.frames(30);
+await session.bridge("tree", { depth: 2 });
+const png = await session.screenshot();         // PNG; screenshot("jpeg") — JPEG
+session.lost;                       // true, коли браузер зник
+await session.close();
+```
+
+Помилки `load` мають коди `not-found`, `no-manifest`, `load-error`, `timeout`, `launch-failed`.
+`createSession` кидає `AgentError` (`code: "launch-failed"`), якщо немає збірки рушія, Playwright чи браузера.
+
+## Безпека
+
+`src` вважається недовіреним: шлях, ZIP або URL `http(s)` (його завантажує Node, ліміт 512 МБ).
+**URL з `http(s)` може вказувати на localhost і внутрішні хости** (адреси не фільтруються), тому запускайте
+інструменти лише там, де це прийнятно. Дочірні процеси отримують масив аргументів, а не рядок для оболонки,
+тож спецсимволи в шляху лишаються буквальними. Статичний сервер слухає лише `127.0.0.1` і відхиляє
+запити з іншим заголовком `Host`.
+
+## Час до першого кадру: програмний GL чи GPU
+
+Виміряно 2026-12-05 для сценарію Kepler (ZIP, полотно 1280x720, Edge, Windows 11), автономна збірка рушія,
+`scripts/measure-first-frame.mjs`, по два запуски:
+
+| Режим | Запуск браузера | Від завантаження до першого кадру (рушій) | Від відкриття сторінки до першого кадру |
+|---|---|---|---|
+| Програмний GL (без вікна, SwiftShader) | 0,4 - 0,8 с | 0,64 - 0,85 с | 2,3 - 3,2 с |
+| `--gpu` (з вікном, справжній GPU) | 0,4 - 1,0 с | 0,86 с | 1,4 - 1,5 с |
+
+Програмний GL значно швидший за поріг у ~15 с, тому **типовим лишається програмний рендеринг**, а `--gpu`
+вмикають за потреби. Різниця видна при виконанні кадрів: 120 кадрів Kepler займають близько 25 с
+програмно проти близько 6 с із `--gpu`. Для довгих `--frames` краще `--gpu` або менше кадрів.
+
+## Тести
+
+```
+npm test                    # node --test; потрібні Edge, Playwright і збірка рушія
+WETOOLS_BROWSER=0 npm test  # пропускає тести з реальним браузером
+```
+
+Тести Kepler додатково потребують `ScenarioCreator/Scenarios/Kepler` і ScenarioCreator із
+`build-package.mjs --dir/--out`; без Kepler вони пропускаються. У CI (`.github/workflows/webengine-agent-ci.yml`)
+працює лише `WETOOLS_BROWSER=0 npm test`.

@@ -12,6 +12,7 @@ four sessions at once. Repo-specific detail belongs in that repo's own `CLAUDE.m
 | **WebEngineTSEditor** | The graphical scenario editor (`app/` Angular, `design/` mockup) | `WebstormProjects/WebEngineTSEditor` |
 | **testv/virtual-lab** | The student platform: catalog, backend, db, nginx, docker | `WebstormProjects/testv/virtual-lab` |
 | **WebEngineTS-Benchmarks** | The benchmark harness, scenes, RUNBOOK, recorded results | `WebstormProjects/WebEngineTS-Benchmarks` |
+| **WebEngineTS-Agent** | AI-assistant tooling: `scenario-run`, the `webengine-mcp` server, the `wetools` CLI | `WebEngineTS-Agent/` |
 
 **Setting up a machine:** from an empty `WebEngine` folder run `planning/workspace/clone-all.ps1`
 (or `.sh`) — it clones every repo into the layout above (virtual-lab under `testv/`), installs,
@@ -35,10 +36,14 @@ Run `npm run release:local` **in WebEngineTS**. One command covers every consume
 - **WebEngineTSEditor/app** — the packed tarball, like the rest. Taking the engine *directory*
   instead loaded two THREE.js instances; don't go back to it.
 - **WebEngineTS-Benchmarks** — `engine/WebEngineTS.standalone.js` + `.d.ts` copied directly.
+- **WebEngineTS-Agent** — `engine/WebEngineTS.standalone.js` + `.d.ts` copied directly.
 - The **basis transcoder** (`basis_transcoder.js` / `.wasm`) into virtual-lab and the benchmarks.
 
 Nothing needs copying by hand. Verify which build is running with `BuildInfo.builtAt` /
 `BuildInfo.version` rather than by grepping a bundle.
+
+An AI assistant runs and inspects a scenario through the root `.mcp.json` (server `webengine`, or the
+`wetools` CLI); see `planning/AGENTS.md`.
 
 ## Reporting something the engine cannot do
 

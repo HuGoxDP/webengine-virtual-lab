@@ -202,6 +202,8 @@ export interface SerializedComponent {
      * link-mode instance interiors and prefab files. Never in a plain scene.
      */
     id?: string;
+    /** Set when a field threw while writing: the other fields are intact, these are lost. Ignored on load. */
+    error?: string;
 }
 
 /**
@@ -1860,14 +1862,27 @@ export class SceneSerializer {
             const typeName = TypeRegistry.getTypeName(comp);
             if (!typeName) continue;
 
+            // One field that throws (a getter, a value) costs that field, not the scene.
             const fields: Record<string, unknown> = {};
+            const failed: string[] = [];
             for (const f of getAllFields(comp.constructor as any)) {
                 if (!f.serialize) continue;
-                fields[f.name] = ValueSerializer.serialize(
-                    (comp as any)[f.name], f.type, ctx, f.elementType,
-                );
+                try {
+                    fields[f.name] = ValueSerializer.serialize(
+                        (comp as any)[f.name], f.type, ctx, f.elementType,
+                    );
+                } catch (error) {
+                    failed.push(`${f.name}: ${error instanceof Error ? error.message : String(error)}`);
+                }
             }
-            out.push({ type: typeName, fields, ...(withId ? SceneSerializer._withComponentId(comp, ctx) : {}) });
+            if (failed.length > 0) {
+                console.warn(`[SceneSerializer] "${go.name}" ${typeName} could not write ${failed.join("; ")}`);
+            }
+            out.push({
+                type: typeName, fields,
+                ...(failed.length > 0 ? { error: failed.join("; ") } : {}),
+                ...(withId ? SceneSerializer._withComponentId(comp, ctx) : {}),
+            });
         }
         return out;
     }
@@ -2491,8 +2506,12 @@ export class SceneSerializer {
         const components: Component[] = [];
         ctx.toAwake.push({ go, components });
         for (const { component, saved } of SceneSerializer._attachAll(go, json.components)) {
-            go._initializeComponent(component);
-            for (const fields of saved) SceneSerializer._applyFields(component, fields, ctx);
+            try {
+                go._initializeComponent(component);
+                for (const fields of saved) SceneSerializer._applyFields(component, fields, ctx);
+            } catch (error) {
+                console.error(`[SceneSerializer] "${go.name}" ${saved[0].type} threw while it was loaded: ${error instanceof Error ? error.message : String(error)}`);
+            }
             components.push(component);
         }
 
@@ -2714,7 +2733,7 @@ export class SceneSerializer {
                 first.saved.push(json);
                 continue;
             }
-            built.push({ component: SceneSerializer._attachComponent(json, go), saved: [json] });
+            built.push({ component: SceneSerializer._attachIsolated(json, go), saved: [json] });
         }
         for (const type of folded) SceneSerializer._warnFolded(`"${go.name}"`, type);
         return built;
@@ -2778,6 +2797,24 @@ export class SceneSerializer {
         );
     }
 
+    /** Like {@link _attachComponent}, but a constructor that throws leaves a {@link MissingComponent} holding the saved data. */
+    private static _attachIsolated(json: SerializedComponent, go: GameObject): Component {
+        try {
+            return SceneSerializer._attachComponent(json, go);
+        } catch (error) {
+            console.error(`[SceneSerializer] "${go.name}" ${json.type} threw while it was built: ${error instanceof Error ? error.message : String(error)}`);
+            return SceneSerializer._attachMissing(json, go);
+        }
+    }
+
+    private static _attachMissing(json: SerializedComponent, go: GameObject): MissingComponent {
+        const missing = go._attachComponent(MissingComponent);
+        missing.originalType = json.type;
+        missing.originalFields = SceneSerializer._cloneJson(json.fields ?? {});
+        missing._prefabComponentId = typeof json.id === "string" ? json.id : null;
+        return missing;
+    }
+
     private static _attachComponent(json: SerializedComponent, go: GameObject): Component {
         const id = typeof json.id === "string" ? json.id : null;
         const ctor = TypeRegistry.get(json.type);
@@ -2786,11 +2823,7 @@ export class SceneSerializer {
             // scene is saved. It is kept inert, with its data, until the type
             // exists again.
             console.warn(`[SceneSerializer] Unknown component type "${json.type}" — kept as it was saved`);
-            const missing = go._attachComponent(MissingComponent);
-            missing.originalType = json.type;
-            missing.originalFields = SceneSerializer._cloneJson(json.fields ?? {});
-            missing._prefabComponentId = id;
-            return missing;
+            return SceneSerializer._attachMissing(json, go);
         }
         const comp = go._attachComponent(ctor as new (go: GameObject) => Component);
         comp._prefabComponentId = id;

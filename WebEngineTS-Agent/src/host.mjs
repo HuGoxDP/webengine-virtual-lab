@@ -1,0 +1,48 @@
+// The host page: opens log capture and the bridge BEFORE any scenario loads, then exposes a small driver API.
+export const BRIDGE_METHODS = ["tree", "get", "logs", "capture", "memory", "types", "build"];
+export const VIEWPORT = { width: 960, height: 540 };
+
+export function hostHtml() {
+    return `<!doctype html>
+<meta charset="utf-8"><title>webengine-agent host</title>
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"WebEngineTS":"/engine.js"}}</script>
+<canvas id="c" width="${VIEWPORT.width}" height="${VIEWPORT.height}"></canvas>
+<script type="module">
+import { Application, RuntimeBridge, Debug, Time } from "/engine.js";
+
+const raf = () => new Promise(r => requestAnimationFrame(r));
+const message = e => String((e && e.message) || e);
+try {
+    RuntimeBridge.enable();
+    Debug.capture.start();
+    const app = new Application(document.getElementById("c"));
+    let scenario = null;
+    let t0 = 0;
+    window.__agent = {
+        async load() {
+            t0 = performance.now();
+            try {
+                const buffer = await (await fetch("/scenario.zip")).arrayBuffer();
+                scenario = await app.loadScenarioFromBuffer(buffer);
+                const m = scenario.manifest || {};
+                return { ok: true, name: m.name || "", scripts: ((m.metadata || {}).scripts || []).length, loadMs: performance.now() - t0 };
+            } catch (e) {
+                return { ok: false, message: message(e), stack: (e && e.stack) || "" };
+            }
+        },
+        async firstFrame() {
+            while (!scenario || scenario.timeToFirstFrame < 0) await raf();
+            return performance.now() - t0;
+        },
+        async frames(n) {
+            const end = Time.frameCount + n;
+            while (Time.frameCount < end) await raf();
+        },
+    };
+    window.__agentReady = true;
+} catch (e) {
+    window.__agentInitError = message(e);
+}
+</script>`;
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "https://typedoc.org/schema.json",
   "entryPoints": ["src/engine/index.ts"],
-  "out": "docs",
+  "out": "docs/html",
   "name": "WebEngineTS API",
   "readme": "none",
   "tsconfig": "tsconfig.build.json",

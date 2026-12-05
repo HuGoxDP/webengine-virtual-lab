@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "webengine": {
+      "command": "node",
+      "args": ["WebEngineTS-Agent/bin/webengine-mcp.mjs"],
+      "env": {}
+    }
+  }
+}

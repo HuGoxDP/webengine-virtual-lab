@@ -63,12 +63,12 @@ export function planTargets(parent, tgzName, exists = existsSync) {
         { name: "WebEngineTS-Benchmarks", dest: join(parent, "WebEngineTS-Benchmarks", "public", "basis") },
     ];
     /** @type {{name:string, dir:string, dest:string, files:string[]}[]} */
-    const bundleConsumers = [{
-        name: "WebEngineTS-Benchmarks",
-        dir: join(parent, "WebEngineTS-Benchmarks"),
-        dest: join(parent, "WebEngineTS-Benchmarks", "engine"),
+    const bundleConsumers = ["WebEngineTS-Benchmarks", "WebEngineTS-Agent"].map(name => ({
+        name,
+        dir: join(parent, name),
+        dest: join(parent, name, "engine"),
         files: ["WebEngineTS.standalone.js", "WebEngineTS.d.ts"],
-    }];
+    }));
     return { lab, consumers, transcoderTargets, bundleConsumers };
 }
 
@@ -101,4 +101,13 @@ export function findWorkspaceParent(engineDir, exists = existsSync) {
         if (SIBLINGS.some(name => exists(join(dir, name)))) return dir;
     }
     return dirname(engineDir);
+}
+
+/**
+ * Parses `npm pack --json` output. A `prepack` hook (docs:ai) prints its own lines to stdout first,
+ * so the JSON array starts at the first line that is exactly `[`.
+ */
+export function parsePackJson(text) {
+    const start = text.search(/^\[$/m);
+    return JSON.parse(start > 0 ? text.slice(start) : text);
 }

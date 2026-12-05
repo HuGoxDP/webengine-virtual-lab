@@ -42,7 +42,7 @@ import {
 type EngineModule = typeof import("../../engine/index");
 
 /** The slice of the engine the player drives; a test double implements just this. */
-export type PlayerEngine = Pick<EngineModule, "Application" | "Time" | "MemoryProfiler" | "Texture2D" | "Scenario" | "AudioManager" | "BuildInfo">;
+export type PlayerEngine = Pick<EngineModule, "Application" | "Time" | "MemoryProfiler" | "Texture2D" | "Scenario" | "AudioManager" | "BuildInfo" | "RuntimeBridge">;
 
 /**
  * The origin the player insists on, a single named constant.
@@ -191,6 +191,8 @@ class PlayerSession {
         try {
             const engine = await this._env.importEngine(message.engineUrl);
             this._engine = engine;
+            // First thing, before any scenario code: the log capture and the bridge stay closed for this page.
+            engine.RuntimeBridge.lockHost();
             // Before any scenario code can run: the host's diagnostics decision is final.
             if (!message.diag) engine.MemoryProfiler.diagnosticsAllowed = false;
             this._diag = message.diag;

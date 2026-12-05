@@ -16,6 +16,7 @@ WebGL на TypeScript з Unity-подібним API, саму платформу
 | `WebEngineTSEditor/` | Редактор сценаріїв (Angular), доступний за адресою `/editor/` |
 | `ScenarioCreator/` | Вміст сценаріїв і збирач ZIP-архівів |
 | `WebEngineTS-Benchmarks/` | Набір для вимірювання продуктивності рушія |
+| `WebEngineTS-Agent/` | Інструменти для ШІ-асистентів: запуск сценарію й читання логів, дерева сцени та знімків екрана |
 | `planning/` | Плани, дорожня карта, картки задач, журнал змін, реєстр прогалин рушія |
 | `.github/workflows/` | CI (перевірки та випуск) |
 | `docs/` | Гайди зі збирання та розробки |
@@ -35,6 +36,15 @@ docker compose --profile seed run --rm seed   # наповнити порожн�
 
 Перша збірка триває кілька хвилин. Платформа буде на `http://localhost:8044`.
 Детально, з HTTPS, редактором і оновленням: [docs/BUILD.md](docs/BUILD.md).
+
+## Інструменти для ШІ-асистентів
+
+`WebEngineTS-Agent/` дає асистентові (Claude Code, opencode, Codex) змогу зібрати й запустити сценарій у
+браузері без вікна та прочитати логи, помилки, дерево сцени, пам'ять і знімки екрана: консольна утиліта
+`scenario-run`, MCP-сервер `webengine-mcp` і CLI `wetools`. Рушій для цього має `Debug` і `RuntimeBridge`
+(лише читання), а довідники API лежать у `WebEngineTS/docs/ai/`. Налаштування й команди:
+[WebEngineTS-Agent/README.uk.md](WebEngineTS-Agent/README.uk.md), опис інструментів:
+[WebEngineTS-Agent/docs/tools.uk.md](WebEngineTS-Agent/docs/tools.uk.md).
 
 ## Документація
 

@@ -10,7 +10,11 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
-docs
+docs/*
+!docs/ai/
+docs/ai/api.json
+docs/ai/llms.txt
+docs/ai/llms-full.txt
 *.local
 
 # Packed library artifact (consumers keep their own copy)

@@ -1,0 +1,7 @@
+{
+  "id": "example-spinning-cube",
+  "name": "Spinning Cube",
+  "description": "Minimal runnable scenario: a camera, a light and a rotating cube.",
+  "version": "1.0.0",
+  "category": "demo"
+}

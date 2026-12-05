@@ -1,0 +1,42 @@
+// The one-shot run shared by `scenario-run` and the `scenario_run` tool: step frames, take shots, read everything back.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { buildReport } from "./report.mjs";
+import { asAgentError } from "./source.mjs";
+
+const bridgeValue = async (session, method, ...args) => {
+    const answer = await session.bridge(method, ...args);
+    return answer.ok ? answer.value : undefined;
+};
+
+/**
+ * @param {import("./types").Session} session
+ * @param {import("./types").R<unknown>} load  the result of `session.load`
+ * @param {{ frames: number, shots: number[], shotsDir: string }} opts  `shots` are sorted frame indexes below `frames`
+ * @returns {Promise<import("./types").Report>}
+ */
+export async function collectReport(session, load, { frames, shots: shotIndexes, shotsDir }) {
+    let timedOut = false;
+    const shots = [];
+    if (load.ok) {
+        try {
+            let at = 0;
+            for (const index of shotIndexes) {
+                await session.frames(index - at);
+                at = index;
+                mkdirSync(shotsDir, { recursive: true });
+                const file = resolve(shotsDir, `shot-${index}.png`);
+                writeFileSync(file, await session.screenshot());
+                shots.push(file);
+            }
+            await session.frames(frames - 1 - at);
+        } catch (e) {
+            const mapped = asAgentError(e);
+            if (mapped.code !== "timeout") throw mapped;
+            timedOut = true;
+        }
+    }
+    // In parallel: on a stuck page each read waits out its (short) limit, not one after another.
+    const [logs, build, tree, memory] = await Promise.all(["logs", "build", "tree", "memory"].map(m => bridgeValue(session, m)));
+    return buildReport({ load, timedOut, shots, logs: logs?.entries ?? [], build, timings: { ...session.timings }, tree, memory });
+}
