@@ -328,6 +328,13 @@ describe("DW-4.5 file output", () => {
         writeFileSync(join(t.root, "plain.txt"), "x");
         assert.equal(parse(await t.toolbox.call("scene_tree", { file: "plain.txt/x.json" })).code, "bad-input");
     });
+    test("check and write refuse a parent that is a file", () => {
+        const ws = workspace();
+        writeFileSync(join(ws.root, "plain.txt"), "x");
+        const writer = createOutputWriter(realRoots([ws.root]));
+        assert.throws(() => writer.check("plain.txt/x.json"), { code: "bad-input" });
+        assert.throws(() => writer.write("plain.txt/deep/x.json", "1"), { code: "bad-input" });
+    });
     test("an absolute path inside a root is allowed", async () => {
         const t = await open();
         const r = await call(t, "query", { name: "Sun", file: join(t.root, "abs.json") });

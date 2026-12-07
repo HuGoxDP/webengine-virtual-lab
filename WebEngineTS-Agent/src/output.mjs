@@ -1,5 +1,5 @@
 // Writes a tool's full output to a client-named file, only ever inside an allowed root.
-import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { insideAny } from "./paths.mjs";
 import { AgentError } from "./source.mjs";
@@ -36,6 +36,7 @@ export function createOutputWriter(roots) {
         if (!insideAny(roots.lexical, target)) throw refusal();
         let ancestor = dirname(target);
         while (!existsSync(ancestor)) ancestor = dirname(ancestor);
+        if (!statSync(ancestor).isDirectory()) throw bad(`${ancestor} is a file, not a folder`); // same answer on every OS
         const realAncestor = realpathSync.native(ancestor);
         if (!insideAny(roots.real, realAncestor)) throw refusal();
         const real = join(realAncestor, relative(ancestor, target));
