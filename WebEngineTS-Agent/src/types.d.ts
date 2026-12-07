@@ -1,12 +1,20 @@
 import type { IEngineBuildInfo, LogEntry, MemoryReport, TreeNode, WebEngineBridgeV1 } from "../engine/WebEngineTS";
 
-export type LoadErrorCode = "not-found" | "no-manifest" | "load-error" | "timeout" | "launch-failed";
+export type LoadErrorCode = "not-found" | "no-manifest" | "load-error" | "build-failed" | "timeout" | "launch-failed" | "session-lost";
+/** Where a timeout happened and why: `stalled` = the page hung (browser killed), `too-slow` = frames advanced but not fast enough. */
+export type TimeoutInfo = { phase: "launch" | "load" | "first-frame" | "frames"; framesRun: number; reason: "stalled" | "too-slow"; hint: string };
 export type LoadInfo = { name: string; source: "folder" | "zip" | "url"; scripts: number; loadMs: number };
+
+/** Where a scenario script threw, from the ZIP's source maps: `file` is `scripts/<File>.ts`. Set on error entries whose stack reaches a mapped script. */
+export type SourceLocation = { file: string; line: number; col: number };
+
+/** One TypeScript compiler error; `file` is relative to the scenario folder. */
+export type Diagnostic = { file: string; line: number; col: number; code: string; message: string };
 
 /** Bridge-style result; `stack` is set on load errors thrown by scenario code. */
 export type R<T, C extends string = string> =
     | { ok: true; value: T; truncated?: boolean }
-    | { ok: false; code: C; message: string; stack?: string };
+    | ({ ok: false; code: C; message: string; stack?: string; diagnostics?: Diagnostic[] } & Partial<TimeoutInfo>);
 
 export type BridgeMethod = Exclude<keyof WebEngineBridgeV1, "version">;
 
@@ -27,12 +35,16 @@ export type Report = {
     tool: "scenario-run";
     version: 1;
     status: "ok" | "error" | "timeout";
+    /** Present with status "timeout" (see TimeoutInfo). */
+    phase?: TimeoutInfo["phase"]; framesRun?: number; reason?: TimeoutInfo["reason"]; hint?: string;
     build: IEngineBuildInfo;
     timings: { launchMs: number; loadMs: number; firstFrameMs: number };
-    logs: LogEntry[];
+    logs: (LogEntry & { source?: SourceLocation })[];
     logsTruncated?: number;
     treeTruncated?: number;
-    errors: LogEntry[];
+    errors: (LogEntry & { source?: SourceLocation })[];
+    /** Present when the folder failed to build. */
+    diagnostics?: Diagnostic[];
     tree: TreeNode[];
     memory: MemoryReport;
     shots: string[];

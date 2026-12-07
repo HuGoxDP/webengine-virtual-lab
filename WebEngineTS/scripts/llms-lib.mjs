@@ -230,3 +230,14 @@ export function slimProject(project) {
     const drop = new Set(["sources", "groups", "categories", "symbolIdMap", "files", "target"]);
     return JSON.parse(JSON.stringify(project, (key, value) => (drop.has(key) && typeof value === "object" ? undefined : value)));
 }
+
+/** Known-issue symbols (`Class` or `Class.member`) that api.json does not contain: stale entries, reported rather than dropped. */
+export function staleKnownIssues(api, issues) {
+    const classes = new Map((api.children ?? []).map(c => [c.name, c]));
+    return issues.filter(({ symbol }) => {
+        const [cls, member, ...rest] = String(symbol).split(".");
+        const c = classes.get(cls);
+        if (!c || rest.length) return true;
+        return member !== undefined && !(c.children ?? []).some(m => m.name === member);
+    }).map(i => i.symbol);
+}

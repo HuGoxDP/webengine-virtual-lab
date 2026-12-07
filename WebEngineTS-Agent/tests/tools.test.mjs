@@ -21,23 +21,24 @@ import { PNG, bigTree, fakeSession, fakeToolbox, parse, workspace } from "./fake
 import { FIXTURES, captureIo, tempDir } from "./helpers.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const TOOLS = ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "inspect", "logs", "screenshot", "memory", "wait_frames", "api_lookup", "session_close"];
-const SESSION_TOOLS = ["scene_tree", "inspect", "logs", "screenshot", "memory", "wait_frames", "session_close"];
+const TOOLS = ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "wait_frames", "api_lookup", "session_close"];
+const SESSION_TOOLS = ["scene_tree", "query", "inspect", "logs", "screenshot", "memory", "wait_frames", "session_close"];
 const VALID = {
     scenario_build: { src: "ok.zip" }, scenario_open: { src: "ok.zip" }, scenario_run: { src: "ok.zip", frames: 3, shots: [0, 2] },
-    scene_tree: {}, inspect: { id: "Cube" }, logs: {}, screenshot: {}, memory: {}, wait_frames: { n: 2 }, api_lookup: { query: "Vector3" }, session_close: {},
+    scene_tree: {}, query: { name: "Cube" }, inspect: { id: "Cube" }, logs: {}, screenshot: {}, memory: {}, wait_frames: { n: 2 }, api_lookup: { query: "Vector3" }, session_close: {},
 };
 // One bad argument set per tool: wrong type, out of range, unknown key, missing required.
 const INVALID = {
     scenario_build: [{}, { src: 5 }, { src: "ok.zip", extra: 1 }],
     scenario_open: [{}, { src: "ok.zip", gpu: "yes" }, { src: "" }],
     scenario_run: [{}, { src: "ok.zip", frames: 0 }, { src: "ok.zip", frames: 3, shots: [3] }, { src: "ok.zip", shots: Array(9).fill(0) }],
-    scene_tree: [{ depth: -1 }, { limit: 0 }, { limit: 1001 }, { cursor: "abc" }, { cursor: "-1" }, { nope: 1 }],
+    scene_tree: [{ depth: -1 }, { limit: 0 }, { limit: 1001 }, { cursor: "abc" }, { cursor: "-1" }, { cursor: "5" }, { format: "xml" }, { file: "" }, { nope: 1 }],
+    query: [{ limit: 0 }, { limit: 2001 }, { match: "regex" }, { with: [] }, { with: [""] }, { with: "Camera" }, { active: "maybe" }, { fields: [] }, { format: "html" }, { nope: 1 }],
     inspect: [{}, { id: "" }, { id: 3 }],
-    logs: [{ sinceSeq: -1 }, { sinceSeq: 1.5 }, { sinceSeq: "0" }],
+    logs: [{ sinceSeq: -1 }, { sinceSeq: 1.5 }, { sinceSeq: "x" }],
     screenshot: [{ type: "gif" }],
     memory: [{ x: 1 }],
-    wait_frames: [{}, { n: 0 }, { n: 601 }, { n: 1.5 }],
+    wait_frames: [{}, { n: 0 }, { n: 601 }, { n: 1.5 }, { frames: 0 }, { n: 2, frames: 2 }],
     api_lookup: [{}, { query: "" }, { query: "x", limit: 0 }, { query: "x", limit: 51 }],
     session_close: [{ force: true }],
 };
@@ -229,8 +230,8 @@ describe("scene_tree paging", () => {
         const { toolbox } = await open(500);
         const page = parse(await toolbox.call("scene_tree", {}));
         assert.equal(page.count, 200);
-        assert.equal(page.nextCursor, "200");
-        assert.deepEqual(page.rows[1], { id: "Holder", depth: 0, name: "Holder", active: true, components: ["Transform"], children: 500 });
+        assert.equal(page.nextCursor, page.rows[199].ref);
+        assert.deepEqual(page.rows[1], { id: "Holder", ref: page.rows[1].ref, depth: 0, name: "Holder", active: true, components: ["Transform"], children: 500 });
         assert.equal(page.rows[2].depth, 1);
     });
     test("a small tree fits one page without nextCursor; cursor at the end is an empty page", async () => {
@@ -238,20 +239,19 @@ describe("scene_tree paging", () => {
         const page = parse(await toolbox.call("scene_tree", {}));
         assert.equal(page.nextCursor, undefined);
         assert.equal(page.total, 3);
-        const end = parse(await toolbox.call("scene_tree", { cursor: "3" }));
+        const end = parse(await toolbox.call("scene_tree", { cursor: page.rows[2].ref }));
         assert.deepEqual([end.count, end.rows], [0, []]);
     });
-    test("a cursor past the end is bad-input; depth is passed to the bridge", async () => {
+    test("depth is passed to the bridge", async () => {
         const { toolbox, sessions } = await open(1);
-        assert.equal(parse(await toolbox.call("scene_tree", { cursor: "4" })).code, "bad-input");
         await toolbox.call("scene_tree", { depth: 2 });
         assert.deepEqual(sessions[0].calls.filter(c => c[0] === "tree").at(-1), ["tree", { depth: 2 }]);
     });
     test("an engine-side cut is reported as truncated, and node errors and truncation reach the rows", async () => {
-        const { toolbox } = await open(2, { treeTruncated: true, tree: [{ id: "A", name: "A", path: "A", active: false, components: [], truncated: true, error: "getter threw" }] });
+        const { toolbox } = await open(2, { treeTruncated: true, tree: [{ id: "A", ref: "n1", name: "A", path: "A", active: false, components: [], truncated: true, error: "getter threw" }] });
         const page = parse(await toolbox.call("scene_tree", {}));
         assert.equal(page.truncated, true);
-        assert.deepEqual(page.rows[0], { id: "A", depth: 0, name: "A", active: false, components: [], children: 0, truncated: true, error: "getter threw" });
+        assert.deepEqual(page.rows[0], { id: "A", ref: "n1", depth: 0, name: "A", active: false, components: [], children: 0, truncated: true, error: "getter threw" });
     });
 });
 
@@ -266,6 +266,17 @@ describe("session tools over the fake session", () => {
         assert.deepEqual(sessions[0].calls.filter(c => c[0] === "logs").at(-1), ["logs", 7]);
         assert.equal(parse(await toolbox.call("memory", {})).objects, 3);
         assert.deepEqual(parse(await toolbox.call("wait_frames", { n: 4 })), { waited: 4 });
+
+        assert.deepEqual(parse(await toolbox.call("wait_frames", { frames: 5 })), { waited: 5 });
+        assert.deepEqual(parse(await toolbox.call("wait_frames", { frames: "30" })), { waited: 30 });
+        assert.deepEqual(parse(await toolbox.call("wait_frames", { n: "7" })), { waited: 7 });
+        const both = parse(await toolbox.call("wait_frames", { n: 1, frames: 1 }));
+        assert.equal(both.code, "bad-input");
+        assert.match(both.message, /n and frames/);
+        const schema = toolbox.tools.find(t => t.name === "wait_frames").inputSchema;
+        assert.deepEqual(Object.keys(schema.properties), ["n", "frames"]);
+        assert.equal(schema.required, undefined);
+        assert.equal(schema.oneOf.length, 2);
 
         const shot = await toolbox.call("screenshot", {});
         assert.deepEqual(parse(shot), { type: "png", mimeType: "image/png", bytes: PNG.length });
@@ -554,7 +565,9 @@ describe("api_lookup", () => {
     test("DW-5.6 no hits is an empty list, not an error", async () => {
         const r = await lookup({ query: "zzzz-nothing" });
         assert.equal(r.isError, undefined);
-        assert.deepEqual(parse(r), { query: "zzzz-nothing", total: 0, results: [] });
+        const data = parse(r);
+        assert.deepEqual([data.total, data.results], [0, []]);
+        assert.match(data.hint, /No symbol matches/);
         assert.equal(parse(await lookup({ query: "   " })).total, 0);
     });
     test("types render as readable signatures, including tuples, intersections, callbacks and unknown shapes", async () => {
@@ -564,7 +577,7 @@ describe("api_lookup", () => {
         assert.equal(sigs.callback, "Function");
         assert.equal(sigs.mystery, "unknown");
         assert.equal(sigs.deep, "unknown[][][][][]"); // nesting past four levels is cut, not followed
-        assert.equal(sigs.Mixed, undefined);
+        assert.equal(sigs.Mixed, "enum Mixed"); // a container has no type of its own, so signature names its kind
         assert.equal(parse(await lookup({ query: "mixed" })).results[0].kind, "enum");
     });
     test("an unsupported kind is not indexed", async () => {
@@ -581,6 +594,112 @@ describe("api_lookup", () => {
     test("WETOOLS_API_JSON picks the file", async () => {
         const r = await lookup({ query: "Vector3" }, { apiJsonPath: undefined, env: { ...process.env, WETOOLS_API_JSON: API_JSON } });
         assert.equal(parse(r).total, 1);
+    });
+});
+
+describe("api_lookup hit shape, inherited members, fallback, known issues", () => {
+    const REAL_API = process.env.WETOOLS_API_JSON ?? join(ROOT, "..", "WebEngineTS", "docs", "ai", "api.json");
+    const real = existsSync(REAL_API) ? test : test.skip;
+    const run = async (file, query, extra = {}) => parse(await fakeToolbox({ apiJsonPath: file }).toolbox.call("api_lookup", { query, ...extra }));
+    const inh = name => ({ type: "reference", name });
+    const method = (id, name, inheritedFrom) => sample(id, name, 2048, { inheritedFrom: inheritedFrom && inh(inheritedFrom), signatures: [{ name, kind: 4096, type: { type: "intrinsic", name: "void" } }] });
+    const fixture = (issues) => {
+        const dir = tempDir();
+        writeFileSync(join(dir, "api.json"), JSON.stringify({ children: [
+            sample(1, "Component", 128, { children: [method(2, "findThing"), method(3, "other")] }),
+            sample(4, "Light", 128, { children: [method(5, "findThing", "Component.findThing")] }),
+            sample(6, "Camera", 128, { children: [method(7, "findThing", "Component.findThing")] }),
+            sample(8, "Input", 128, { children: [method(9, "getAxis")] }),
+        ] }));
+        if (issues !== undefined) writeFileSync(join(dir, "known-issues.json"), issues);
+        return join(dir, "api.json");
+    };
+    const issue = (symbol) => ({ symbol, gap: "G10", summary: "always 0", workaround: "use getKey" });
+
+    test("an accessor with only a setter comment takes the setter summary", async () => {
+        const dir = tempDir();
+        const acc = sample(2, "size", 262144, { getSignature: { name: "size", type: { type: "intrinsic", name: "number" } }, setSignature: { name: "size", parameters: [], comment: { summary: [{ kind: "text", text: "Sets the size." }] } } });
+        writeFileSync(join(dir, "api.json"), JSON.stringify({ children: [sample(1, "Box", 128, { children: [acc] })] }));
+        const r = await run(join(dir, "api.json"), "Box.size");
+        assert.equal(r.results[0].summary, "Sets the size.");
+    });
+    test("an inherited accessor collapses onto its declaring class", async () => {
+        const dir = tempDir();
+        const acc = (id, from) => sample(id, "size", 262144, { getSignature: { name: "size", type: { type: "intrinsic", name: "number" }, ...(from ? { inheritedFrom: inh(from) } : {}) } });
+        writeFileSync(join(dir, "api.json"), JSON.stringify({ children: [
+            sample(1, "Base", 128, { children: [acc(2)] }),
+            sample(3, "Child", 128, { children: [acc(4, "Base.size")] }),
+        ] }));
+        const r = await run(join(dir, "api.json"), "size");
+        assert.deepEqual(r.results.map(h => h.path), ["Base.size"]);
+        assert.equal(r.results[0].inheritedBy, 1);
+    });
+    test("DW-6.1 inherited duplicates collapse onto the declaring class and count the inheritors", async () => {
+        const r = await run(fixture(), "findThing");
+        assert.deepEqual(r.results.map(h => h.path), ["Component.findThing"]);
+        assert.equal(r.results[0].inheritedBy, 2);
+        assert.equal(r.total, 1);
+    });
+    real("DW-6.1 real api: getComponentInChildren is led by Component/GameObject, at most 3 hits", async () => {
+        const r = await run(REAL_API, "getComponentInChildren");
+        assert.ok(r.results.length <= 3);
+        assert.match(r.results[0].path, /^(Component|GameObject)\./);
+    });
+    real("DW-6.1 real api: 'UI button onClick' finds Button.onClick first (OR fallback)", async () => {
+        const r = await run(REAL_API, "UI button onClick");
+        assert.equal(r.results[0].path, "Button.onClick");
+        assert.equal(r.results[0].fallback, true);
+        assert.match(r.note, /some of them/);
+    });
+    real("real api: Button.onClick has a summary and a signature naming UIEvent", async () => {
+        const hit = (await run(REAL_API, "Button.onClick")).results.find(h => h.path === "Button.onClick");
+        assert.ok(hit.summary.length > 0);
+        assert.match(hit.signature, /UIEvent/);
+    });
+    test("getter-only and setter-only accessors take summary and type from their signature", async () => {
+        const file = join(tempDir(), "api.json");
+        const doc = text => ({ summary: [{ kind: "text", text }] });
+        writeFileSync(file, JSON.stringify({ children: [sample(1, "Box", 128, { children: [
+            sample(2, "size", 262144, { getSignature: { name: "size", kind: 524288, comment: doc("Edge length."), type: { type: "intrinsic", name: "number" } } }),
+            sample(3, "label", 262144, { setSignature: { name: "label", kind: 1048576, comment: doc("Caption."), parameters: [{ name: "v", type: { type: "intrinsic", name: "string" } }] } }),
+        ] })] }));
+        const byPath = Object.fromEntries((await run(file, "Box")).results.map(h => [h.path, h]));
+        assert.deepEqual([byPath["Box.size"].summary, byPath["Box.size"].signature], ["Edge length.", "number"]);
+        assert.deepEqual([byPath["Box.label"].summary, byPath["Box.label"].signature], ["Caption.", "string"]);
+    });
+    test("an all-words match is not marked as fallback; every hit has a signature", async () => {
+        const r = await run(fixture(), "component");
+        assert.ok(r.results.length > 0 && r.results.every(h => typeof h.signature === "string" && h.signature && !("fallback" in h)));
+        assert.equal(r.note, undefined);
+    });
+    test("OR fallback with no match at all gives an empty list and a hint", async () => {
+        const r = await run(fixture(), "qqq www eee");
+        assert.deepEqual([r.total, r.results], [0, []]);
+        assert.ok(r.hint);
+    });
+    test("DW-6.2 knownIssue is attached by symbol; stale symbols are reported", async () => {
+        const file = fixture(JSON.stringify({ version: 1, issues: [issue("Input.getAxis"), issue("Input.gone")] }));
+        const r = await run(file, "Input.getAxis");
+        assert.deepEqual(r.results[0].knownIssue, { gap: "G10", summary: "always 0", workaround: "use getKey" });
+        assert.deepEqual(r.staleKnownIssues, ["Input.gone"]);
+        assert.equal((await run(file, "other")).results[0].knownIssue, undefined);
+    });
+    test("DW-6.2 an inherited member's known issue is still found when named on the subclass", async () => {
+        const file = fixture(JSON.stringify({ version: 1, issues: [issue("Light.findThing")] }));
+        assert.equal((await run(file, "findThing")).staleKnownIssues, undefined);
+    });
+    test("a missing known-issues.json means none; a malformed one is ignored with one warning", async () => {
+        assert.equal((await run(fixture(), "Input.getAxis")).results[0].knownIssue, undefined);
+        const bad = fixture("{oops");
+        const written = [];
+        const orig = process.stderr.write;
+        process.stderr.write = chunk => (written.push(String(chunk)), true);
+        try {
+            for (let i = 0; i < 2; i++) assert.equal((await run(bad, "Input.getAxis")).results[0].path, "Input.getAxis");
+        } finally { process.stderr.write = orig; }
+        assert.equal(written.length, 1);
+        assert.match(written[0], /malformed/);
+        assert.equal((await run(fixture('{"version":1,"issues":"x"}'), "Input.getAxis")).total, 1);
     });
 });
 
@@ -670,7 +789,7 @@ describe("DW-5.3 wetools matches the MCP tool", () => {
         assert.equal((await cli(["api_lookup", "-"], toolbox, new PassThrough().end('{"query":"Vector3"}'))).code, 0);
         assert.equal(JSON.parse((await cli(["memory", ""], toolbox)).out).code, "no-session");
 
-        const batchOut = await cli(["batch"], toolbox, new PassThrough().end('\n{"tool":"api_lookup","args":{"query":"x"}}\nnot json\n{"args":{}}\n{"tool":"memory"}\n'));
+        const batchOut = await cli(["batch", "--keep-going"], toolbox, new PassThrough().end('\n{"tool":"api_lookup","args":{"query":"x"}}\nnot json\n{"args":{}}\n{"tool":"memory"}\n'));
         const rows = batchOut.out.trim().split("\n").map(JSON.parse);
         assert.deepEqual(rows.map(r => [r.tool, r.isError]), [["api_lookup", false], [null, true], [null, true], ["memory", true]]);
         assert.match(rows[1].result.message, /line 2/);

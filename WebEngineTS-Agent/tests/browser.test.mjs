@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import net from "node:net";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { main } from "../src/cli.mjs";
 import { createSession } from "../src/session.mjs";
+import { createToolbox } from "../src/toolbox.mjs";
 import { scenarioCreatorDir } from "../src/source.mjs";
 import { NO_BROWSER, captureIo, tempDir, writeFixture } from "./helpers.mjs";
 
@@ -87,7 +88,8 @@ describe("session", { skip: NO_BROWSER }, () => {
     });
 
     test("DW-4.4 load errors carry the codes not-found, no-manifest, load-error, timeout", async () => {
-        const session = await createSession({ timeoutMs: 4000 });
+        // The limit also covers building a zip in a ScenarioCreator subprocess, which 4 s sometimes misses.
+        const session = await createSession({ timeoutMs: 10_000 });
         try {
             assert.equal((await session.load(join(tempDir(), "gone.zip"))).code, "not-found");
             assert.equal((await session.load(writeFixture("noManifest"))).code, "no-manifest");
@@ -201,5 +203,70 @@ describe("scenario-run", { skip: NO_BROWSER }, () => {
         const r = await run([KEPLER, "--frames", "3", "--timeout", "60000"]);
         assert.equal(r.code, 0, r.err);
         assert.ok(r.report.timings.firstFrameMs >= 0);
+    });
+});
+
+describe("query, refs and compact views on Kepler", { skip: NO_BROWSER || NO_KEPLER, timeout: 400000 }, () => {
+    test("DW-4.1 to DW-4.4 the engine build has the bridge features; query, refs, @scenario and text views work", async () => {
+        const toolbox = createToolbox({ roots: [dirname(KEPLER)], timeoutMs: 120000 });
+        const call = async (name, args) => {
+            const r = await toolbox.call(name, args);
+            assert.ok(!r.isError, `${name}: ${r.content[0].text}`);
+            return r.content[0].text;
+        };
+        try {
+            assert.equal(JSON.parse(await call("scenario_open", { src: KEPLER })).status, "open");
+            await call("wait_frames", { n: 5 });
+
+            const lines = JSON.parse(await call("query", { with: ["LineRenderer"] }));
+            assert.equal(lines.count, 201, `LineRenderer hits ${lines.count}`);
+            assert.ok(!lines.truncated);
+
+            const sunText = await call("query", { name: "Star", match: "contains", format: "text" });
+            const sun = JSON.parse(await call("query", { name: "Star", match: "contains" }));
+            assert.ok(sun.count > 0, sunText);
+            const got = JSON.parse(await call("inspect", { id: sun.hits[0].ref }));
+            assert.equal(got.ref, sun.hits[0].ref);
+            assert.equal(typeof got.activeInHierarchy, "boolean");
+            assert.ok("parent" in got);
+            assert.equal(got.world.position.length, 3);
+
+            const scenario = JSON.parse(await call("inspect", { id: "@scenario" }));
+            assert.equal(scenario.class, "OrbitalMechanics");
+            assert.equal(typeof scenario.fields, "object", "Kepler keeps all its state in _private fields, which the bridge leaves out");
+
+            const withFields = JSON.parse(await call("query", { name: "Star", match: "contains", fields: ["world.position"] }));
+            assert.equal(withFields.hits[0].fields["world.position"].length, 3);
+
+            const json = await call("scene_tree", { limit: 1000 });
+            const text = await call("scene_tree", { limit: 1000, format: "text" });
+            const paged = JSON.parse(json);
+            assert.ok(text.length <= json.length * 0.4, `text ${text.length} vs json ${json.length}`);
+            const seen = [];
+            let cursor;
+            do {
+                const page = JSON.parse(await call("scene_tree", { limit: 150, ...(cursor ? { cursor } : {}) }));
+                assert.equal(page.cursorReset, undefined);
+                seen.push(...page.rows.map(r => r.ref));
+                cursor = page.nextCursor;
+            } while (cursor);
+            assert.equal(new Set(seen).size, paged.total, "every row once");
+            console.log(`MEASURE kepler tree json=${json.length} text=${text.length} ratio=${(text.length / json.length).toFixed(3)} rows=${paged.total} query(LineRenderer)=${(await call("query", { with: ["LineRenderer"] })).length}B text=${(await call("query", { with: ["LineRenderer"], format: "text" })).length}B`);
+        } finally {
+            await toolbox.close();
+        }
+    });
+
+    test("DW-4.1 the Agent's engine is a new build and its bridge lists the query feature", async () => {
+        const session = await createSession({ timeoutMs: 60000 });
+        try {
+            assert.equal((await session.load(writeFixture("ok"))).ok, true);
+            const build = (await session.bridge("build")).value;
+            assert.notEqual(build.version, "0.3.0-local.1796483862621");
+            assert.ok((await session.bridge("features")).value.includes("query"));
+            assert.equal((await session.bridge("query", { name: "Cube" })).value.length, 1);
+        } finally {
+            await session.close();
+        }
     });
 });

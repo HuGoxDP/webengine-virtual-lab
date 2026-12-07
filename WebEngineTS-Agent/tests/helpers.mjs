@@ -1,5 +1,5 @@
 // Shared test plumbing: a stored-ZIP writer and scenario fixtures that need no compiler.
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
@@ -53,7 +53,7 @@ const MANIFEST = JSON.stringify({
     entryPoint: "Main.js", assets: [], metadata: { scripts: ["scripts/Main.js"] },
 });
 
-const scenario = awakeBody => `import { ScenarioBehaviour, GameObject, Camera, DirectionalLight, MeshFilter, MeshRenderer, Mesh, StandardMaterial, Debug, Vector3 } from "WebEngineTS";
+const scenario = awakeBody => `import { ScenarioBehaviour, GameObject, Camera, DirectionalLight, MeshFilter, MeshRenderer, Mesh, StandardMaterial, Debug, Vector3, ScriptableBehaviour, Time } from "WebEngineTS";
 export default class Main extends ScenarioBehaviour {
     async awake() {
 ${awakeBody}
@@ -76,6 +76,19 @@ export const FIXTURES = {
     ok: () => fixture(CUBE),
     logsError: () => fixture(`${CUBE}\n        Debug.error("fixture reported a problem");`),
     throwsInAwake: () => fixture(`        throw new Error("boom from awake");`),
+    // update never returns
+    hangsInUpdate: () => fixture(`${CUBE}
+        class Hang extends ScriptableBehaviour { update() { for (;;); } }
+        cube.addComponent(Hang);`),
+    // every frame burns 400 ms: progressing, but slowly
+    slowUpdate: () => fixture(`${CUBE}
+        class Slow extends ScriptableBehaviour { update() { const end = performance.now() + 400; while (performance.now() < end); } }
+        cube.addComponent(Slow);`),
+    setsTimeScale: () => fixture(`${CUBE}
+        Time.timeScale = 0.25;
+        Debug.log("timeScale=" + Time.timeScale);`),
+    logsTimeScale: () => fixture(`${CUBE}
+        Debug.log("timeScale=" + Time.timeScale);`),
     neverLoads: () => fixture(`        await new Promise(() => {});`),
     // 450 extra objects under one parent, for paging.
     manyObjects: () => fixture(`${CUBE}
@@ -96,4 +109,40 @@ export function captureIo(env = {}) {
     const out = [];
     const err = [];
     return { stdout: { write: s => out.push(s) }, stderr: { write: s => err.push(s) }, env: { ...process.env, ...env }, out, err };
+}
+
+/** Profile dirs (`wetools-profile-<pid>-*`) in the temp dir; all of them, or one process's. */
+export const profileDirs = pid => readdirSync(tmpdir()).filter(n => n.startsWith(pid === undefined ? "wetools-profile-" : `wetools-profile-${pid}-`));
+
+/** Browser pids recorded in the profile dirs of `pid` (all processes when omitted). */
+export const browserPids = pid => profileDirs(pid).flatMap(d => {
+    try {
+        return [Number(readFileSync(join(tmpdir(), d, "wetools-browser.pid"), "utf8"))];
+    } catch {
+        return [];
+    }
+});
+
+/** Collects every browser pid that shows up for `pid` until stopped (a kill removes the dir with its pid file). */
+export function watchBrowserPids(pid) {
+    const seen = new Set();
+    const timer = setInterval(() => browserPids(pid).forEach(p => seen.add(p)), 50);
+    return { seen, stop: () => clearInterval(timer) };
+}
+
+/** True while a process with this pid exists. */
+export function alive(pid) {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (e) {
+        return e.code === "EPERM";
+    }
+}
+
+/** Polls until `fn()` is true or `ms` pass. */
+export async function until(fn, ms = 10_000) {
+    const end = Date.now() + ms;
+    while (!fn() && Date.now() < end) await new Promise(r => setTimeout(r, 200));
+    return fn();
 }

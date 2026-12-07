@@ -9,21 +9,36 @@ import { createToolbox, resultText } from "./toolbox.mjs";
 const USAGE = `usage: wetools <tool> ['<json arguments>' | -] [--root <dir>]... [--timeout ms] [--out dir]
        wetools batch [options]        one JSON object per stdin line: {"tool": "...", "args": {...}}
        wetools --list                 tool names and descriptions
-Prints the tool's JSON (exit 0), or {"code","message"} (exit 1). Images are saved into --out (default ./out).
+Prints the tool's JSON (exit 0), or {"code","message"} (exit 1). Exit is also 1 when scenario_run/open/build
+reports a status other than ok (error, timeout, load-failed, build-failed). batch stops at the first failing call. Images are saved into --out (default ./out).
 Each wetools call is its own process, so a session tool such as scene_tree needs \`batch\`, which keeps one
 session across all lines of stdin. Tools and arguments: docs/tools.md.
 ${COMMON_USAGE}
+  --keep-going    batch: continue after a failing call (default: stop, exit 1)
   --full          scenario_run: full report instead of compact (same as {"detail":"full"})
   --out dir       where screenshots are written`;
 
-const OPTIONS = { ...COMMON_OPTIONS, out: { type: "string" }, list: { type: "boolean" }, full: { type: "boolean" }, help: { type: "boolean" } };
+const OPTIONS = { ...COMMON_OPTIONS, out: { type: "string" }, list: { type: "boolean" }, full: { type: "boolean" }, "keep-going": { type: "boolean" }, help: { type: "boolean" } };
 const EXT = { "image/png": "png", "image/jpeg": "jpg" };
+const OK_STATUS = new Set(["ok", "open"]);
+const STATUS_TOOLS = new Set(["scenario_build", "scenario_open", "scenario_run"]);
 const failure = (code, message) => ({ isError: true, content: [{ type: "text", text: JSON.stringify({ code, message }, null, 2) }] });
 
 async function readAll(stream) {
     const chunks = [];
     for await (const chunk of stream) chunks.push(chunk);
     return Buffer.concat(chunks).toString("utf8");
+}
+
+/** True for a tool error, or a scenario tool whose answer says the scenario is not ok (a broken scenario is data, but the exit code must not say 0). */
+function failed(name, result) {
+    if (result.isError) return true;
+    if (!STATUS_TOOLS.has(name)) return false;
+    try {
+        return !OK_STATUS.has(JSON.parse(resultText(result)).status);
+    } catch {
+        return false;
+    }
 }
 
 /** Parses the JSON argument text; returns the value or a bad-input result. */
@@ -75,7 +90,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
             stdout.write(`${JSON.stringify(toolbox.tools.map(({ name, description }) => ({ name, description })), null, 2)}\n`);
             return 0;
         }
-        if (positionals[0] === "batch") return await batch(toolbox, stdin, stdout, saveImages);
+        if (positionals[0] === "batch") return await batch(toolbox, stdin, stdout, saveImages, values["keep-going"]);
         if (positionals.length < 1 || positionals.length > 2) {
             stderr.write(`wetools: expected a tool name and at most one JSON argument\n${USAGE}\n`);
             return 2;
@@ -86,31 +101,46 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
         const result = error ?? await toolbox.call(name, args);
         stdout.write(`${resultText(result)}\n`);
         for (const file of saveImages(name, result)) stderr.write(`wetools: saved ${file}\n`);
-        return result.isError ? 1 : 0;
+        return failed(name, result) ? 1 : 0;
     } finally {
         await toolbox.close();
     }
 }
 
-async function batch(toolbox, stdin, stdout, saveImages) {
+/** A batch row's result: the parsed JSON, or the plain string a `format: "text"` call prints. */
+function rowResult(result, args) {
+    const text = resultText(result);
+    if (args?.format === "text") return text;
+    try {
+        return JSON.parse(text);
+    } catch {
+        return text;
+    }
+}
+
+async function batch(toolbox, stdin, stdout, saveImages, keepGoing = false) {
     let status = 0;
     let n = 0;
     for await (const line of createInterface({ input: stdin, crlfDelay: Infinity })) {
         if (line.trim() === "") continue;
         let name = null;
         let result;
+        let args;
         try {
             const request = JSON.parse(line);
             if (typeof request?.tool !== "string") throw new Error('each line needs a string "tool"');
             name = request.tool;
-            result = await toolbox.call(name, request.args);
+            args = request.args;
+            result = await toolbox.call(name, args);
         } catch (e) {
             result = failure("bad-input", `line ${n + 1} is not a valid request: ${e.message}`);
         }
         n++;
-        if (result.isError) status = 1;
+        const bad = failed(name, result);
+        if (bad) status = 1;
         const images = saveImages(`${name ?? "line"}-${n}`, result);
-        stdout.write(`${JSON.stringify({ tool: name, isError: Boolean(result.isError), result: JSON.parse(resultText(result)), ...(images.length ? { images } : {}) })}\n`);
+        stdout.write(`${JSON.stringify({ tool: name, isError: Boolean(result.isError), result: rowResult(result, args), ...(images.length ? { images } : {}) })}\n`);
+        if (bad && !keepGoing) break;
     }
     return status;
 }

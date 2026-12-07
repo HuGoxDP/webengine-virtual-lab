@@ -35,7 +35,7 @@ node bin/scenario-run.mjs <тека|zip|url> [--frames N] [--shots 0,119] [--jso
 |---|---|
 | `--frames N` | скільки кадрів рушія виконати після першого (типово 60) |
 | `--full` | повний звіт (стеки всіх логів, усе дерево); типово — стислий |
-| `--shots i,j` | індекси кадрів (0 — перший, менше за N); зберігаються як `shot-<i>.png` поруч із `--json` або в `./out` |
+| `--shots i,j` | індекси кадрів (0 — перший, менше за N); зберігаються як `<сценарій>-shot-<i>.png` поруч із `--json` або в `./out` |
 | `--json файл` | записати звіт у файл; без нього звіт друкується |
 | `--timeout ms` | ліміт кожного очікування: завантаження, перший кадр, кадри (типово 60000) |
 | `--gpu` | Edge із вікном на справжньому GPU замість програмного рендерингу без вікна |
@@ -47,20 +47,33 @@ node bin/scenario-run.mjs <тека|zip|url> [--frames N] [--shots 0,119] [--jso
 `logs`, `errors` (логи `error` та `exception`, а також помилка завантаження зі стеком), `tree`, `memory`,
 `shots`. Сценарій, що кидає виняток в `awake`, ZIP без маніфеста, будь-який `console.error` і будь-який
 необроблений виняток дають `status: "error"`. Сценарій, що не завантажується або не малює жодного кадру,
-дає `status: "timeout"` із логами, зібраними до цього моменту.
+дає `status: "timeout"` із логами, зібраними до цього моменту, а також `phase`
+(`launch` / `load` / `first-frame` / `frames`), `framesRun`, `reason` і `hint`. `reason: "stalled"`: сторінка
+15 с нічого не відповідала (`update`, що не повертається), тож браузер убито, а сесію втрачено.
+`reason: "too-slow"`: кадри йдуть, але надто повільно; сесія лишається відкритою. Очікування `n` кадрів може
+тривати `timeout x max(1, n/60)` (не більше 10 таймаутів).
+
+Браузер працює у власному тимчасовому профілі (`wetools-profile-<pid>-*` у тимчасовій теці), який видаляється
+під час закриття. SIGINT, SIGTERM, SIGHUP і закритий stdin одразу вбивають браузер; профіль, лишений
+жорстко вбитим процесом, разом із браузером прибирає наступний запуск. Сесію без викликів закривають через
+10 хвилин.
 
 ## webengine-mcp і wetools
 
 Та сама `Session` як stdio MCP-сервер (`bin/webengine-mcp.mjs`, ідентифікатор сервера `webengine`) і як CLI
-(`bin/wetools.mjs`): `scenario_build`, `scenario_open`, `scenario_run`, `scene_tree`, `inspect`, `logs`,
+(`bin/wetools.mjs`): `scenario_build`, `scenario_open`, `scenario_run`, `scene_tree`, `query`, `inspect`, `logs`,
 `screenshot`, `memory`, `wait_frames`, `api_lookup`, `session_close`. Лише читання: інструменти запускають і
-спостерігають, але ніколи не змінюють запущений сценарій. Щоб підключити сервер до клієнта, скопіюйте
+спостерігають, але ніколи не змінюють запущений сценарій. `scene_tree`/`query`/`inspect` приймають refs, `format:"text"` і `file`; помилки містять `source {file,line,col}`; результати `api_lookup` мають `signature` і `knownIssue`. Щоб підключити сервер до клієнта, скопіюйте
 `.mcp.example.json` у кореневий `.mcp.json`. `src` обмежений дозволеними коренями (типово — тека, що містить
 цей репозиторій; `--root`, `WETOOLS_ROOTS`) або URL з `http(s)`. Схеми, помилки й приклади:
 [docs/tools.uk.md](docs/tools.uk.md). Перевірені запуски з Claude Code та opencode: `docs/transcripts/`.
 
+`wetools` завершується з кодом 1, коли інструмент сценарію повідомляє статус, відмінний від ok; `batch` зупиняється на першому збої (`--keep-going`, щоб продовжити).
+Числа й булеві значення можна надсилати рядками (`"60"`, `"true"`). Тека, що не змінилася з останнього build/open/run, повторно не пакується.
+
 Змінні середовища: `WETOOLS_SCENARIO_CREATOR`, `WETOOLS_BROWSER_PATH`, `WETOOLS_BROWSER=0` (для тестів),
-`WETOOLS_ROOTS`, `WETOOLS_API_JSON` (типово `../WebEngineTS/docs/ai/api.json`).
+`WETOOLS_ROOTS`, `WETOOLS_API_JSON` (типово `../WebEngineTS/docs/ai/api.json`), `WETOOLS_IDLE_MS` (закриття за бездіяльності, типово 600000, 0 — вимкнено),
+`WETOOLS_STALL_MS` (поріг зависання, типово 15000).
 
 ## Session API
 

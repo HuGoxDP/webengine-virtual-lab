@@ -5,16 +5,20 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { parseDiagnostics } from "./diagnostics.mjs";
+import { createPackCache, folderKey } from "./packcache.mjs";
 
 const execFileAsync = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const MAX_ZIP_BYTES = 512 * 1024 * 1024;
+const packCache = createPackCache();
 
-/** An Error carrying one of the `LoadErrorCode`s. */
+/** An Error carrying one of the `LoadErrorCode`s; `details` carries extras such as a build's `diagnostics`. */
 export class AgentError extends Error {
     constructor(code, message, options) {
         super(message, options);
         this.code = code;
+        this.details = options?.details;
     }
 }
 
@@ -46,21 +50,33 @@ async function readUrl(src, timeoutMs) {
     return Buffer.concat(chunks);
 }
 
-async function packFolder(dir, { env, engineTypes }) {
+async function packFolder(dir, { env, engineTypes, cache }) {
     const creator = scenarioCreatorDir(env);
     const script = join(creator, "build-package.mjs");
     if (!existsSync(script)) {
         throw new AgentError("launch-failed", `ScenarioCreator not found at ${creator} (needed to pack a folder). Clone it next to this repo or set WETOOLS_SCENARIO_CREATOR.`);
     }
+    // Source maps let errors name scripts/<File>.ts; a ScenarioCreator without the flag still packs.
+    const flags = readFileSync(script, "utf8").includes("--source-maps") ? ["--source-maps"] : [];
+    let key = null;
+    try {
+        key = folderKey(dir, [engineTypes, script], flags);
+    } catch {
+        // an unreadable folder just packs uncached; the pack reports the real problem
+    }
+    const cached = key && cache.get(dir, key);
+    if (cached) return cached;
     const tmp = mkdtempSync(join(tmpdir(), "webengine-agent-"));
     const out = join(tmp, "scenario.zip");
     try {
-        const args = [script, "--dir", dir, "--out", out, ...(existsSync(engineTypes) ? ["--engine-types", engineTypes] : [])];
+        const args = [script, "--dir", dir, "--out", out, ...(existsSync(engineTypes) ? ["--engine-types", engineTypes] : []), ...flags];
         await execFileAsync(process.execPath, args, { cwd: creator, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
-        return readFileSync(out);
+        const zip = readFileSync(out);
+        if (key) cache.set(dir, key, zip);
+        return zip;
     } catch (e) {
-        const detail = `${e.stderr ?? ""}${e.stdout ?? ""}`.trim().split("\n").slice(-20).join("\n") || e.message;
-        throw new AgentError("load-error", `packing ${dir} failed:\n${detail}`);
+        const { diagnostics, message } = parseDiagnostics(`${e.stderr ?? ""}\n${e.stdout ?? ""}`, dir);
+        throw new AgentError("build-failed", `packing ${dir} failed:\n${message || e.message.split("\n")[0]}`, { details: { diagnostics } });
     } finally {
         rmSync(tmp, { recursive: true, force: true });
     }
@@ -68,10 +84,10 @@ async function packFolder(dir, { env, engineTypes }) {
 
 /**
  * @param {string} src
- * @param {{ timeoutMs?: number, env?: NodeJS.ProcessEnv, engineTypes?: string }} [options]
+ * @param {{ timeoutMs?: number, env?: NodeJS.ProcessEnv, engineTypes?: string, cache?: ReturnType<typeof createPackCache> }} [options]
  * @returns {Promise<{ kind: "folder" | "zip" | "url", zip: Buffer }>}
  */
-export async function readSource(src, { timeoutMs = 60000, env = process.env, engineTypes = join(ROOT, "engine", "WebEngineTS.d.ts") } = {}) {
+export async function readSource(src, { timeoutMs = 60000, env = process.env, engineTypes = join(ROOT, "engine", "WebEngineTS.d.ts"), cache = packCache } = {}) {
     if (typeof src !== "string" || src === "" || src.includes("\0")) throw new AgentError("not-found", "the scenario path is empty or invalid");
     if (isUrl(src)) return { kind: "url", zip: await readUrl(src, timeoutMs) };
 
@@ -82,7 +98,7 @@ export async function readSource(src, { timeoutMs = 60000, env = process.env, en
     } catch {
         throw new AgentError("not-found", `no such file or folder: ${path}`);
     }
-    if (stat.isDirectory()) return { kind: "folder", zip: await packFolder(path, { env, engineTypes }) };
+    if (stat.isDirectory()) return { kind: "folder", zip: await packFolder(path, { env, engineTypes, cache }) };
     if (stat.size > MAX_ZIP_BYTES) throw new AgentError("load-error", `${path} is larger than ${MAX_ZIP_BYTES} bytes`);
     return { kind: "zip", zip: readFileSync(path) };
 }

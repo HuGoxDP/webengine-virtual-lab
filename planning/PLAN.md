@@ -281,7 +281,7 @@ Part 1 is done (in this repo: `WebEngineTS-Agent/`, `WebEngineTS/docs/ai/`).
 Part 2 is listed in the "Part 2 plan" notes of the AI-tooling plan of 2026-12-04
 and reasoned in its research note: bridge writes (`set`, `call`,
 `step`, `pause`, `scale`, `profile`); G10 and a seeded `Random`, fixed timestep, input record/replay; JSON
-Schemas and `scenario-lint`; source maps in ZIPs; `ScenarioTest`; visual regression (report-only until
+Schemas and `scenario-lint`; `ScenarioTest`; visual regression (report-only until
 10 clean runs, with N6a); editor `__wetsEditor` API; bug hunter; perf gate; skills and AGENTS roles;
 `report_gap` as draft only.
 
@@ -290,6 +290,10 @@ Review follow-ups from part 1, to settle first:
 - `Debug.capture._reset()` is reachable from scenario code.
 - `src` as an http(s) URL may reach localhost and internal hosts (documented, not blocked).
 - Blob-loaded scenario scripts carry no `//# sourceURL`, so stacks name the blob, not the file.
+
+Open items:
+- P2 AI tooling: step/pause/input injection (`scenario_test`, `profile`, `mutate`).
+- AI docs: Slider/Toggle snippet, `createPlane` default size, `setActive`, `Slider.value` vs `onValueChanged`.
 
 ---
 

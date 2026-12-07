@@ -35,11 +35,13 @@ Scenarios/<Name>/
 ```ts
 import {
     ScenarioBehaviour, GameObject, Camera, DirectionalLight, MeshFilter, MeshRenderer,
-    Mesh, StandardMaterial, Color, Vector3, Quaternion, Time, Debug,
+    Mesh, StandardMaterial, Color, Vector2, Vector3, Quaternion, Time, Debug,
+    Canvas, RectTransform, UIText,
 } from "WebEngineTS";
 
 export default class SpinningCube extends ScenarioBehaviour {
     private _cube!: GameObject;
+    private _fps!: UIText;
 
     override async awake(): Promise<void> {
         const cameraObject = new GameObject("Main Camera");
@@ -58,11 +60,26 @@ export default class SpinningCube extends ScenarioBehaviour {
         material.color = new Color(0.9, 0.3, 0.2, 1);
         this._cube.addComponent(MeshRenderer).sharedMaterial = material;
 
+        const hud = new GameObject("HUD");
+        hud.addComponent(Canvas);
+        const labelObject = new GameObject("FPS Label");
+        labelObject.transform.setParent(hud.transform, false);
+        const rect = labelObject.addComponent(RectTransform);
+        rect.anchorMin = new Vector2(0, 0);   // UI is Y-down: (0, 0) is the top-left corner
+        rect.anchorMax = new Vector2(0, 0);
+        rect.pivot = new Vector2(0, 0);
+        rect.anchoredPosition = new Vector2(12, 12);
+        rect.sizeDelta = new Vector2(160, 32);
+        this._fps = labelObject.addComponent(UIText);
+        this._fps.fontSize = 22;
+        this._fps.color = Color.white;
+
         Debug.log("SpinningCube ready");
     }
 
     override update(): void {
         this._cube.transform.rotate(new Vector3(0, 90 * Time.deltaTime, 0));
+        this._fps.text = `FPS ${Math.round(1 / Math.max(Time.unscaledDeltaTime, 1e-6))}`;
     }
 }
 ```
@@ -83,12 +100,72 @@ Lifecycle: `awake` (may be async) once, `start` once, then each frame `fixedUpda
 `update`, `lateUpdate`; `onDestroy` at unload. The scenario builds its own scene in `awake`: create a
 `Camera` tagged `MainCamera`, otherwise nothing renders.
 
+## Things a first scenario gets wrong
+
+- **Lighting.** A lit material renders black without light. Add a `DirectionalLight` (as above) and, to keep
+  shadow sides from going pitch black, an `AmbientLight`: `go.addComponent(AmbientLight).intensity = 0.3`.
+  No `Camera` tagged `MainCamera` means nothing renders at all.
+- **Parenting.** `child.transform.setParent(parent.transform, worldPositionStays = true)`. The default keeps the
+  world pose; pass `false` to keep the local values, which is what a UI child under a `Canvas` wants.
+- **Loading assets.** The type comes first: `await Resources.load(Texture2D, "earth.png")` (path is relative to
+  `assets/`). It throws if the asset is missing.
+- **UI uses Y-down.** `anchorMin`/`anchorMax` `(0, 0)` is the top-left corner and a larger `anchoredPosition.y`
+  moves an element down. The FPS label in the scenario above is the pattern: a `Canvas` object, a child with a
+  `RectTransform`, then `UIText`. Rule: the element's `pivot` point sits `anchoredPosition` away from the anchor
+  point, so use the same value for anchor and pivot to pin an edge: bottom-centre is anchor and pivot `(0.5, 1)`
+  with `anchoredPosition (0, -20)` (the element's bottom edge 20 above the bottom); top-right is `(1, 0)` with `(-20, 20)`.
+- **Colours are copies.** `material.color` returns a clone and the setter copies, so `material.color.r = 1` or
+  `Color.Lerp(a, b, t, material.color)` changes nothing. Assign: `material.color = Color.Lerp(a, b, t)`.
+- **Defaults.** `Mesh.createSphere()` has radius 0.5 (diameter 1), `createCube()` edge 1. `UIText` is left/top aligned.
+
+## Button, text alignment, keys
+
+```ts
+const buttonObject = new GameObject("Grow Button");
+buttonObject.transform.setParent(hud.transform, false);        // hud: the Canvas object
+const r = buttonObject.addComponent(RectTransform);
+r.anchorMin = new Vector2(0.5, 1); r.anchorMax = new Vector2(0.5, 1);   // bottom-centre
+r.pivot = new Vector2(0.5, 1); r.anchoredPosition = new Vector2(0, -20);
+r.sizeDelta = new Vector2(160, 44);
+const button = buttonObject.addComponent(Button);   // paints its own rounded rect and centred caption
+button.text = "Grow";
+button.normalColor = new Color(0.2, 0.5, 0.9, 1);   // also highlightedColor, pressedColor, textColor
+button.onClick.addListener(() => this.grow());      // UIEvent<void>; removeListener(fn) undoes it
+
+label.alignment = TextAlignment.Center;             // horizontal: Left | Center | Right
+label.verticalAlignment = VerticalAlignment.Middle; // vertical: Top | Middle | Bottom (Unity TextAnchor.MiddleCenter)
+
+// in update():
+if (Input.getKeyDown(KeyCode.Space)) this.grow();   // true on the frame the key went down
+```
+
+- A `Button` needs no `UIImage` or child `UIText`. Its `normalColor` (default dark grey) is drawn over a
+  `UIImage` added before it on the same object, so that tint is hidden, and `transition` defaults to `SelectableTransition.None`, so `targetGraphic`
+  does nothing. To build a button from a `UIImage` plus a child `UIText` instead, set
+  `transition = SelectableTransition.ColorTint` and `targetGraphic = image`; `colors` then overwrite `image.color`
+  per state.
+- Enter and Space also activate the focused control (a clicked button keeps focus), firing `onClick` too. Bind
+  a different key, or set `EventSystem.keyboardNavigation = false`, when keys do what the button does.
+- `Input.getAxis` always returns 0 (G10, `known-issues.json`): read `getKey` instead.
+
 ## Build and run
 
 ```
 cd ScenarioCreator
 npm run build -- --scenario <Name>      # ReleaseScenarios/<Name>.zip
 ```
+
+An AI assistant builds and runs any scenario folder (also one outside `Scenarios/`) with the
+WebEngineTS-Agent tools, as the MCP server `webengine` or the `wetools` CLI: `scenario_build` (does it
+compile?), `scenario_run` (`frames`, `shots`), then `scene_tree` / `query` / `inspect` / `logs` in an open
+session. Errors come back as `diagnostics` with `scripts/<File>.ts:<line>`. These tools cannot inject clicks or
+key presses yet, so check UI behaviour by reading state (`inspect`), not by simulating input. The engine does not
+depend on that repo; this is only a pointer.
+
+### Check UI at runtime
+
+`inspect` on a UI object's path (e.g. `HUD/FPS Label`) shows its `text`; `query {with:["UIText"]}`
+finds every label.
 
 A host loads the ZIP: `await app.loadScenarioFromBuffer(zipArrayBuffer)` (also
 `loadScenarioFromUrl`, `loadScenarioFromManifest`). Scripts run as `blob:` modules, so the page

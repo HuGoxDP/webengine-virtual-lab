@@ -1,5 +1,5 @@
 // The host page: opens log capture and the bridge BEFORE any scenario loads, then exposes a small driver API.
-export const BRIDGE_METHODS = ["tree", "get", "logs", "capture", "memory", "types", "build"];
+export const BRIDGE_METHODS = ["tree", "get", "logs", "capture", "memory", "types", "build", "query", "scenario", "features"];
 export const VIEWPORT = { width: 960, height: 540 };
 
 export function hostHtml() {
@@ -34,6 +34,15 @@ try {
         async firstFrame() {
             while (!scenario || scenario.timeToFirstFrame < 0) await raf();
             return performance.now() - t0;
+        },
+        // Answers only while the main thread is free; the driver reads it to tell a hang from a slow run.
+        async pulse(since) {
+            let logs = null;
+            try {
+                const a = await globalThis.__webengine_bridge__.logs(since);
+                if (a && a.ok) logs = a.value;
+            } catch {}
+            return { frame: Time.frameCount, logs };
         },
         async frames(n) {
             const end = Time.frameCount + n;

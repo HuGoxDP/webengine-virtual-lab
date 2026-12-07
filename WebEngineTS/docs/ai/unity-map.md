@@ -28,6 +28,7 @@ Import everything from `"WebEngineTS"`. Never import `three`.
 | `ScriptableObject` | `ScriptableObject` | |
 | `UnityEngine.Object` | `EngineObject` | `EngineObject.Instantiate(obj)`, `EngineObject.Destroy(obj, delay?)`, `EngineObject.DontDestroyOnLoad`, `EngineObject.FindObjectOfType(Type)`, `FindObjectsOfType`. missing: a global Instantiate or Destroy function (use the statics above). |
 | `Time` | `Time` | `deltaTime`, `fixedDeltaTime`, `time`, `timeScale`, `unscaledDeltaTime`, `unscaledTime`, `frameCount`, `smoothDeltaTime`, `realtimeSinceStartup`. |
+| `1f / Time.unscaledDeltaTime` (FPS) | `1 / Time.unscaledDeltaTime` | No `fps` property; guard against 0 on the first frame. |
 | `Input` | `Input` | `getKey`, `getKeyDown`, `getKeyUp`, `getMouseButton*`, `mousePosition`, `mouseDelta`, `mouseScrollDelta`, `anyKey`, `lockCursor`/`unlockCursor`. `getAxis` currently always returns 0 (engine gap G10): read keys instead. Also `Gamepad` and `Touch`. |
 | `KeyCode` | `KeyCode` | Enum of DOM `KeyboardEvent.code` values. |
 | `Resources` | `Resources` | `load`, `loadAsync`, `tryLoad`, `loadAll`, `exists`, `getUrl`, `release`. Reads the scenario archive (`assets/`). |
@@ -59,6 +60,7 @@ Import everything from `"WebEngineTS"`. Never import `three`.
 | `LayerMask` | missing | Layers are plain numbers (`go.layer`, `Camera.cullingMask`). |
 | `Application` | `Application` | Host side: `loadScenarioFromBuffer`, `loadScenarioFromUrl`, `loadScenarioFromManifest`, `isPlaying`, `version`. Scenario code does not create it. |
 | `Canvas`, `Text`, `Image`, `Button`, `Slider`, `Toggle` | `Canvas`, `UIText`, `UIImage`, `Button`, `Slider`, `Toggle` | `RectTransform` is Y-down. Also `ScrollRect`, `Dropdown`, layout groups. |
+| `TextAnchor.MiddleCenter`, `TextAlignment` | `TextAlignment` + `VerticalAlignment` | Two separate `UIText` properties: `alignment = TextAlignment.Center` and `verticalAlignment = VerticalAlignment.Middle` (`Left/Center/Right`, `Top/Middle/Bottom`). No `MiddleCenter`. |
 | `[SerializeField]`, `[Header]`, `[Range]` | `@SerializedField()`, `@Header()`, `@Range()` | Decorators; put `@Serializable()` on the class. |
 | `[RequireComponent]` | missing | |
 | Cinemachine | `CinemachineBrain`, `CinemachineVirtualCamera` and body/aim components | |

@@ -769,11 +769,6 @@ export class Mesh extends EngineObject {
     // ==================== PRIMITIVE FACTORIES ====================
 
     /**
-     * Creates a cube.
-     * @param size — edge length.
-     * @returns the cube mesh.
-     */
-    /**
      * Rebuilds a mesh from the recipe {@link primitive} reports.
      *
      * @param descriptor - a recipe from a previously built primitive.
@@ -792,6 +787,11 @@ export class Mesh extends EngineObject {
         }
     }
 
+    /**
+     * Creates a cube (default edge length 1).
+     * @param size — edge length (default 1).
+     * @returns the cube mesh.
+     */
     public static createCube(size: number = 1): Mesh {
         const mesh = new Mesh("Cube");
         const s = size / 2;
@@ -853,9 +853,9 @@ export class Mesh extends EngineObject {
     }
 
     /**
-     * Creates a sphere.
-     * @param radius — the sphere's radius.
-     * @param segments — subdivision count; higher is smoother.
+     * Creates a sphere (default radius 0.5, so diameter 1).
+     * @param radius — the sphere's radius (default 0.5, so the diameter is 1).
+     * @param segments — subdivision count; higher is smoother (default 32).
      * @returns the sphere mesh.
      */
     public static createSphere(radius: number = 0.5, segments: number = 32): Mesh {

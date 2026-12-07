@@ -49,15 +49,33 @@ assistant read what happened. Read-only: it never changes a running scenario. Fu
 
 - `webengine-mcp`: stdio MCP server, id `webengine`, registered by the root `.mcp.json`
   (`node WebEngineTS-Agent/bin/webengine-mcp.mjs`; copy `WebEngineTS-Agent/.mcp.example.json` to `.mcp.json`). Tools: `scenario_build`,
-  `scenario_open`, `scenario_run`, `scene_tree`, `inspect`, `logs`, `screenshot`, `memory`, `wait_frames`,
+  `scenario_open`, `scenario_run`, `scene_tree`, `query`, `inspect`, `logs`, `screenshot`, `memory`, `wait_frames`,
   `api_lookup`, `session_close`.
 - `wetools <tool> '<json>'`: the same tools as a CLI for agents without MCP. Each call is its own process, so
-  use `wetools batch` (JSON lines on stdin) to keep one session across calls.
+  use `wetools batch` (JSON lines on stdin) to keep one session across calls. `wetools` exits 1 on a failed
+  scenario (`error`, `timeout`, `load-failed`, `build-failed`); `batch` stops at the first failure (`--keep-going` to continue).
 - `scenario-run <folder|zip|url> [--frames N] [--shots 0,119] [--json r.json]`: one-shot run, report with
   `status`, logs, errors, scene tree, memory, screenshots. Exit 0 clean, 1 scenario error or timeout, 2 tool failure.
 
 The loop: edit scenario files with your own file tools, `scenario_build`, `scenario_open`, `wait_frames`, then
-`scene_tree` / `inspect` / `logs` / `screenshot`. A scenario is clean when `status` is `ok`.
+`query` / `scene_tree` / `inspect` / `logs` / `screenshot`. A scenario is clean when `status` is `ok`.
+
+Reading the scene:
+- `query` finds objects by name (`exact`/`prefix`/`contains`), required components (`with`/`without`) or `active`.
+  Hits and `scene_tree` rows carry a ref (`nN`), which `inspect` and `scene_tree` accept in place of a path. `inspect` of a ref
+  adds the world pose, `parent` and `activeInHierarchy`. A ref is valid only in the session that issued it.
+- `inspect {id:"@scenario"}` shows the scenario's own fields, `_private` ones included.
+- `format:"text"` (about 4x smaller than JSON) and `file` (write the full answer to a file inside an allowed root) work on
+  `scene_tree`, `query`, `logs` and `scenario_run`.
+- `api_lookup` lists an inherited member once, always gives the signature, and adds `knownIssue` from
+  `WebEngineTS/docs/ai/known-issues.json`.
+
+Failures:
+- An error carries `source: {file, line, col}` (`scripts/<File>.ts:<line>`); a failed build returns `diagnostics`.
+- A hung scenario (an `update` that never returns) is detected in 15 s: `session-lost`. Every timeout carries `phase`,
+  `framesRun`, `reason` and a `hint`.
+
+Limitation: the tools cannot inject clicks or key presses (planned, see `PLAN.md`).
 
 Setup: `npm run release:local` in `WebEngineTS/` (delivers the engine bundle), Edge or
 `WETOOLS_BROWSER_PATH`, Playwright borrowed from `virtual-lab/e2e` (`npm ci` there). Env knobs:

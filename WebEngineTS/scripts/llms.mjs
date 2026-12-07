@@ -21,6 +21,7 @@ const outDir = path.join(root, "docs", "ai");
 /** Hand-written guides that must sit beside the generated files. */
 export const GUIDES = [
     { file: "scenario-guide.md", about: "folder layout, manifest and one minimal runnable scenario" },
+    { file: "known-issues.json", about: "open engine gaps by API symbol, each with a workaround" },
     { file: "unity-map.md", about: "Unity API to WebEngineTS equivalent, or \"missing\"" },
 ];
 

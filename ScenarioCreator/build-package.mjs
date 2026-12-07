@@ -61,6 +61,7 @@ function parseArgs() {
     let buildAll = false;
     let ktx2 = false;
     let strict = false;
+    let sourceMaps = false;
     let includeTests = false;
     let dir = null;
     let out = null;
@@ -93,6 +94,10 @@ function parseArgs() {
             strict = true;
             continue;
         }
+        if (arg === "--source-maps") {
+            sourceMaps = true;
+            continue;
+        }
         if (arg === "--tests") {
             includeTests = true;
             continue;
@@ -121,6 +126,7 @@ function parseArgs() {
         selected,
         ktx2,
         strict,
+        sourceMaps,
         includeTests,
         dir,
         out,
@@ -192,7 +198,7 @@ function detectEntryPoint(scriptsDir) {
     return relativeTsPath.replace(/\.ts$/, ".js");
 }
 
-function compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings = null) {
+function compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings = null, sourceMaps = false) {
     const tscPath = path.join(rootDir, "node_modules", "typescript", "lib", "tsc.js");
     if (!existsSync(tscPath)) {
         throw new Error("TypeScript is not installed at root. Run: npm install");
@@ -227,7 +233,7 @@ function compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings = n
         "--moduleResolution", "bundler",
         "--strict",
         "--declaration", "false",
-        "--sourceMap", "false",
+        "--sourceMap", String(sourceMaps),
         "--outDir", outScriptsDir,
         "--rootDir", scriptsDir,
         "--skipLibCheck",
@@ -339,7 +345,7 @@ function runKtx2Conversion(scenarioDir) {
  * @param zipOut explicit archive path (`--dir`/`--out`); replaces the release folder choice
  * @param typings `.d.ts` that "WebEngineTS" resolves to (`--dir` mode); null = node_modules as usual
  */
-function buildScenario(scenarioDir, ktx2, kind, zipOut, typings = null) {
+function buildScenario(scenarioDir, ktx2, kind, zipOut, typings = null, sourceMaps = false) {
     const scenarioName = path.basename(scenarioDir);
     const scriptsDir = path.join(scenarioDir, "scripts");
     const distDir = path.join(scenarioDir, "dist");
@@ -352,7 +358,7 @@ function buildScenario(scenarioDir, ktx2, kind, zipOut, typings = null) {
     console.log(`\n[build] ${scenarioName}`);
 
     rmSync(distDir, { recursive: true, force: true });
-    compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings);
+    compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings, sourceMaps);
 
     const compiledScriptsDir = path.join(distDir, "scripts");
     const scriptEntries = findJsFiles(compiledScriptsDir)
@@ -444,7 +450,7 @@ if (options.dir) {
         throw new Error(`${options.dir} has no scripts/ folder, so it is not a scenario.`);
     }
     const typings = options.engineTypes ?? path.join(rootDir, "node_modules", "WebEngineTS", "dist", "WebEngineTS.d.ts");
-    buildScenario(options.dir, options.ktx2, "test", options.out, typings);
+    buildScenario(options.dir, options.ktx2, "test", options.out, typings, options.sourceMaps);
     process.exit(0);
 }
 
@@ -503,7 +509,7 @@ for (const name of namesToBuild) {
 
 for (const name of namesToBuild) {
     const entry = scenarioMap.get(name);
-    buildScenario(entry.dir, options.ktx2, entry.kind);
+    buildScenario(entry.dir, options.ktx2, entry.kind, undefined, null, options.sourceMaps);
 }
 
 const builtTests = namesToBuild.filter((n) => scenarioMap.get(n).kind === "test");

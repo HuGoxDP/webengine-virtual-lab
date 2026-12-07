@@ -289,6 +289,11 @@ export class Scenario extends EngineObject {
         return this._assets;
     }
 
+    /** The running entry behaviour, for the host-side runtime bridge. @internal */
+    public get _entryBehaviour(): ScenarioBehaviour | null {
+        return this._entryPoint;
+    }
+
     /**
      * Milliseconds from {@link run} to the first frame that reached the screen,
      * or `-1` before that has happened.

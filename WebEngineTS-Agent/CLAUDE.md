@@ -24,7 +24,7 @@ CLI twin for AI tooling over WebEngineTS scenarios. Usage: `README.md`; tool ref
    compiles against this repo's fresh `engine/WebEngineTS.d.ts`, not ScenarioCreator's engine copy.
 7. **`src/toolbox.mjs` is the one tool set.** `mcp.mjs` and `wetools.mjs` are thin adapters; a new tool
    goes in `toolbox.mjs` (schema, description, handler) and `docs/tools.md`. `src` is checked by
-   `paths.mjs` (allowed roots, realpath) before anything reads it; tool errors use the six documented codes.
+   `paths.mjs` (allowed roots, realpath) before anything reads it; tool errors use the seven codes of `ERROR_CODES` (`no-session`, `session-lost`, `bad-input`, `not-found`, `timeout`, `launch-failed`, `not-supported`).
 
 ## Tests
 

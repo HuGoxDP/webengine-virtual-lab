@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { generate } from "../llms.mjs";
 import {
-    collectExports, describeExport, oneLineDoc, renderLlms, renderLlmsFull, signatureToString, slimProject, typeToString,
+    collectExports, describeExport, staleKnownIssues, oneLineDoc, renderLlms, renderLlmsFull, signatureToString, slimProject, typeToString,
 } from "../llms-lib.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -206,4 +206,20 @@ test("prepack keeps `npm pack --json` stdout pure JSON and the tarball lists doc
     for (const file of ["docs/ai/api.json", "docs/ai/llms.txt", "docs/ai/llms-full.txt", "docs/ai/unity-map.md", "docs/ai/scenario-guide.md"]) {
         assert.ok(files.includes(file), `${file} missing from the tarball`);
     }
+});
+
+test("DW-6.2: known-issues.json is well formed, names G10 and every symbol exists in api.json", () => {
+    const { version, issues } = JSON.parse(read("known-issues.json"));
+    assert.equal(version, 1);
+    for (const i of issues) for (const k of ["symbol", "gap", "summary", "workaround"]) assert.equal(typeof i[k], "string", `${i.symbol}.${k}`);
+    assert.ok(issues.some(i => i.symbol === "Input.getAxis" && i.gap === "G10"));
+    if (!existsSync(path.join(aiDir, "api.json"))) generate();
+    const stale = staleKnownIssues(JSON.parse(read("api.json")), issues);
+    assert.deepEqual(stale, [], `known-issues.json names symbols missing from api.json: ${stale.join(", ")}`);
+});
+
+test("DW-6.2: a stale known-issue symbol is reported, not dropped", () => {
+    const api = { children: [{ name: "Input", children: [{ name: "getAxis" }] }] };
+    const issues = [{ symbol: "Input.getAxis" }, { symbol: "Input.gone" }, { symbol: "Ghost" }, { symbol: "Input.getAxis.x" }];
+    assert.deepEqual(staleKnownIssues(api, issues), ["Input.gone", "Ghost", "Input.getAxis.x"]);
 });

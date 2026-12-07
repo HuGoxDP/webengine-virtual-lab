@@ -37,7 +37,7 @@ export type ButtonState = SelectableState;
 @Serializable({ typeName: "Button", category: "UI" })
 export class Button extends Selectable {
 
-    /** Background color when the button is idle. */
+    /** Background color when the button is idle (the button paints its own rect). */
     @SerializedField({ type: FieldType.Color })
     public normalColor: Color     = new Color(0.25, 0.25, 0.25, 1);
 
@@ -57,7 +57,7 @@ export class Button extends Selectable {
     @SerializedField()
     public borderRadius: number = 4;
 
-    /** Label text drawn centred on the button. */
+    /** Label text drawn centred on the button; no child `UIText` is needed. */
     @SerializedField()
     public text: string = "";
 

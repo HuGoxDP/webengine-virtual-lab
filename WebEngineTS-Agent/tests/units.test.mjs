@@ -167,11 +167,11 @@ describe("source", () => {
         assert.equal(argv[argv.indexOf("--engine-types") + 1], types);
     });
 
-    test("a packer failure is a load-error carrying its output; a missing packer is launch-failed", async () => {
+    test("a packer failure is a build-failed carrying its output; a missing packer is launch-failed", async () => {
         const creator = tempDir();
         writeFileSync(join(creator, "build-package.mjs"), `console.error("TS2305 no such member"); process.exit(1);`);
         await assert.rejects(readSource(tempDir(), { env: { WETOOLS_SCENARIO_CREATOR: creator } }),
-            e => e.code === "load-error" && /TS2305/.test(e.message));
+            e => e.code === "build-failed" && /TS2305/.test(e.message));
         await assert.rejects(readSource(tempDir(), { env: { WETOOLS_SCENARIO_CREATOR: join(tempDir(), "none") } }),
             e => e.code === "launch-failed" && /WETOOLS_SCENARIO_CREATOR/.test(e.message));
     });

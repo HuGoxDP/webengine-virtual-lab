@@ -16,9 +16,15 @@ the benchmark suite reads this file to decide whether it has to re-measure.
 
 ## [Unreleased]
 
----
+### Added
+
+- **Runtime bridge: find, address and inspect (additive, `version` stays 1).** `query({ name, match, with, without, active, limit })` finds objects; tree nodes and `get` carry `ref` (`n<instance id>`, stable when siblings are destroyed) and `get` accepts a path or a ref and now also returns `parent`, `activeInHierarchy` and the world `position`/`rotation`/`scale`; `scenario()` returns the running scenario class and its own fields (depth 2, cycles cut, size capped); `features` lists these.
+
+- **AI docs: `docs/ai/known-issues.json` and a fuller scenario guide.** The JSON lists open engine gaps by API symbol (`{ version: 1, issues: [{ symbol, gap, summary, workaround }] }`) and ships with `docs/ai/`; a test fails if a symbol is missing from `api.json`. `scenario-guide.md` and `example-scenario/` gain an FPS label on a Canvas, `setParent`, a lighting note and the `Resources.load(Type, path)` order; it also points to the WebEngineTS-Agent tools (`scenario_build`, `scenario_run`, `inspect`) for building and checking a scenario, and notes how to read UI text at runtime. A first UI scenario written from the docs alone showed the gaps, now filled: a Button recipe (`Button` paints its own rect and caption; `transition` defaults to `None`, so `targetGraphic` does nothing), separate horizontal and vertical text alignment (and a `unity-map.md` row for `TextAnchor.MiddleCenter`), the anchor/pivot rule with a bottom-centre example, a keyboard example (Space also clicks a focused button), `material.color` returning a copy (assign, do not mutate), the `createSphere` default radius (0.5; `createCube`'s doc comment had been detached), and a note that the AI tools cannot inject input yet.
 
 ### Fixed
+
+- **`RuntimeBridge.scenario()` now shows `_private` fields of the scenario behaviour** (a scenario that keeps all its state in `_fields` returned `{}`); only the fields a bare engine behaviour carries stay hidden. Nested objects still hide `_` keys.
 
 - **Security: `__webengine_bridge__` can no longer be shadowed, deleted or redefined by scenario code** (non-configurable once published), and `Debug.capture._reset()` is no longer on the object a scenario can reach. Scenario scripts now carry a `//# sourceURL` with their ZIP path, so `Debug` stacks and `RuntimeBridge.logs` name the file instead of a `blob:` URL. Bridge v1 surface unchanged.
 

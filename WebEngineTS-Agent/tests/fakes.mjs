@@ -7,7 +7,34 @@ import { FIXTURES } from "./helpers.mjs";
 
 export const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
-const node = (name, children = []) => ({ id: name, name, path: name, active: true, components: ["Transform"], ...(children.length ? { children } : {}) });
+const refs = new Map();
+const refOf = name => { if (!refs.has(name)) refs.set(name, `n${refs.size + 1}`); return refs.get(name); };
+export const node = (name, children = [], over = {}) => ({ id: name, ref: refOf(name), name, path: name, active: true, components: ["Transform"], ...(children.length ? { children } : {}), ...over });
+const walk = (nodes, visit) => nodes.forEach(n => { visit(n); walk(n.children ?? [], visit); });
+
+/** The bridge's query over a fake tree: name/match/with/without/active/limit. */
+function fakeQuery(tree, q = {}) {
+    const hits = [];
+    const mode = q.match ?? "exact";
+    let cut = false;
+    walk(tree, n => {
+        const names = n.components.filter(c => c !== "Transform");
+        if (q.name !== undefined && !(mode === "exact" ? n.name === q.name : mode === "prefix" ? n.name.startsWith(q.name) : n.name.includes(q.name))) return;
+        if (q.active !== undefined && n.active !== q.active) return;
+        if (q.with?.some(t => !n.components.includes(t)) || q.without?.some(t => n.components.includes(t))) return;
+        if (hits.length >= (q.limit ?? 100)) { cut = true; return; }
+        hits.push({ ref: n.ref, path: n.path, name: n.name, components: names });
+    });
+    return { ok: true, value: hits, ...(cut ? { truncated: true } : {}) };
+}
+
+function fakeGet(tree, id) {
+    let hit;
+    walk(tree, n => { if (!hit && (n.id === id || n.ref === id)) hit = n; });
+    if (!hit && /^n\d+$/.test(id)) return { ok: false, code: "not-found", message: `no object at "${id}".` };
+    const n = hit ?? { name: id, ref: "n0", components: [] };
+    return { ok: true, value: { name: n.name, components: [], ref: n.ref, parent: null, activeInHierarchy: n.active ?? true, world: { position: [1, 2, 3], rotation: [0, 0, 0, 1], scale: [1, 1, 1] } } };
+}
 /** Holder with `n` children, plus the Camera. */
 export const bigTree = n => [node("Camera"), node("Holder", Array.from({ length: n }, (_, i) => node(`Holder/Item${i}`)))];
 
@@ -29,7 +56,10 @@ export function fakeSession(over = {}) {
             if (session.answers[method]) return session.answers[method];
             switch (method) {
                 case "tree": return { ok: true, value: session.tree, ...(session.treeTruncated ? { truncated: true } : {}) };
-                case "get": return { ok: true, value: { name: args[0], components: [] } };
+                case "get": return fakeGet(session.tree, args[0]);
+                case "query": return fakeQuery(session.tree, args[0]);
+                case "features": return { ok: true, value: ["query", "ref", "pose", "scenario"] };
+                case "scenario": return { ok: true, value: { class: "Main", fields: { speed: 2 } } };
                 case "logs": return { ok: true, value: { entries: [{ seq: 1, frame: 0, time: 0, level: "log", message: "hi" }], nextSeq: 2, dropped: 0 } };
                 case "memory": return { ok: true, value: { objects: 3 } };
                 case "build": return { ok: true, value: { version: "test", builtAt: 1 } };

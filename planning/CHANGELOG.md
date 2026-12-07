@@ -15,6 +15,14 @@ Dates are commit dates. Anything that changes rendered output or a measured numb
 
 ## WebEngineTS — the engine
 
+### 2026-12-07
+
+- **AI tooling polish on the engine side.** The runtime bridge gained `query` (find objects by name,
+  components, active flag), object refs (`nN`), world pose, parent and `activeInHierarchy` in object data,
+  and `scenario()` (the scenario's own fields). New `docs/ai/known-issues.json` (open gaps by symbol, read by
+  `api_lookup`). The scenario guide gained notes on UI, anchors, keyboard and colour. No rendered output or
+  measured number moves.
+
 ### 2026-12-05
 
 - **AI tooling, part 1: an assistant can now run a scenario and see what happened.**
@@ -572,6 +580,10 @@ See `WebEngineTS/CHANGELOG.md` for `[0.1.0]` and the running `[Unreleased]` sect
 
 ## ScenarioCreator — content and packaging
 
+### 2026-12-07
+- **`build-package --source-maps` ships source maps in a folder ZIP**, so a stack in the agent tools names
+  the `.ts` file and line. Without the flag the archive is unchanged.
+
 ### 2026-12-05
 - **`build-package` can pack one scenario folder to a chosen path.** `--dir <folder> --out <zip>` builds a
   scenario that lives outside `Scenarios/` (and `--engine-types <path>` points at the engine typings),
@@ -768,6 +780,16 @@ See `WebEngineTS/CHANGELOG.md` for `[0.1.0]` and the running `[Unreleased]` sect
 ---
 
 ## WebEngineTS-Agent — AI tooling
+
+### 2026-12-07
+- **Twelve tools, less to read, fewer dead ends.** New `query` tool; `nN` refs usable in `inspect` and
+  `scene_tree`; `inspect {id:"@scenario"}` shows the scenario's own fields. `format:"text"` (about 4x smaller)
+  and `file` on `scene_tree`, `query`, `logs` and `scenario_run`. Errors carry `source {file, line, col}`
+  (`scripts/<File>.ts`), a failed build returns `diagnostics`. A hung scenario is detected in 15 s
+  (`session-lost`); timeouts carry `phase`, `framesRun`, `reason` and `hint`. `wetools` exits 1 on a failed
+  scenario and `batch` stops at the first failure (`--keep-going`). `api_lookup` lists inherited members once,
+  gives signatures and `knownIssue`. Tests: 244 pass, 1 skipped (without a browser). Limitation: the tools
+  cannot inject clicks or keys.
 
 ### 2026-12-05
 - **New repo: tools that let an AI assistant run and inspect a scenario.** `scenario-run` builds, runs

@@ -4,6 +4,18 @@ import { resolve } from "node:path";
 import { buildReport } from "./report.mjs";
 import { asAgentError } from "./source.mjs";
 
+/** A file-name-safe name for the scenario behind `src`: its folder or ZIP name, or a URL's last path segment. */
+export function scenarioName(src) {
+    let path = src;
+    if (/^https?:\/\//i.test(src)) {
+        try {
+            path = new URL(src).pathname;
+        } catch { /* keeps the raw text */ }
+    }
+    const last = path.split(/[\\/]/).filter(Boolean).at(-1) ?? "";
+    return last.replace(/\.zip$/i, "").replace(/[^\w.-]+/g, "_").replace(/^\.+/, "").slice(0, 60) || "scenario";
+}
+
 const bridgeValue = async (session, method, ...args) => {
     const answer = await session.bridge(method, ...args);
     return answer.ok ? answer.value : undefined;
@@ -12,10 +24,10 @@ const bridgeValue = async (session, method, ...args) => {
 /**
  * @param {import("./types").Session} session
  * @param {import("./types").R<unknown>} load  the result of `session.load`
- * @param {{ frames: number, shots: number[], shotsDir: string, detail?: "full"|"compact" }} opts  `shots` are sorted frame indexes below `frames`
+ * @param {{ frames: number, shots: number[], shotsDir: string, detail?: "full"|"compact", name?: string }} opts  `shots` are sorted frame indexes below `frames`
  * @returns {Promise<import("./types").Report>}
  */
-export async function collectReport(session, load, { frames, shots: shotIndexes, shotsDir, detail }) {
+export async function collectReport(session, load, { frames, shots: shotIndexes, shotsDir, detail, name = "scenario" }) {
     let timedOut = false;
     const shots = [];
     if (load.ok) {
@@ -25,7 +37,7 @@ export async function collectReport(session, load, { frames, shots: shotIndexes,
                 await session.frames(index - at);
                 at = index;
                 mkdirSync(shotsDir, { recursive: true });
-                const file = resolve(shotsDir, `shot-${index}.png`);
+                const file = resolve(shotsDir, `${name}-shot-${index}.png`);
                 writeFileSync(file, await session.screenshot());
                 shots.push(file);
             }
@@ -33,7 +45,7 @@ export async function collectReport(session, load, { frames, shots: shotIndexes,
         } catch (e) {
             const mapped = asAgentError(e);
             if (mapped.code !== "timeout") throw mapped;
-            timedOut = true;
+            timedOut = e.details ?? true;
         }
     }
     // In parallel: on a stuck page each read waits out its (short) limit, not one after another.

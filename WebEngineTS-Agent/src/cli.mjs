@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildReport, exitCodeFor, failureBody } from "./report.mjs";
-import { collectReport } from "./run.mjs";
+import { collectReport, scenarioName } from "./run.mjs";
 import { createSession as defaultCreateSession } from "./session.mjs";
 
 const USAGE = `usage: scenario-run <folder|zip|url> [--frames N] [--shots i,j] [--json file] [--timeout ms] [--gpu] [--full]
@@ -74,7 +74,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
         session = await createSession({ gpu: opts.gpu, timeoutMs: opts.timeoutMs, env });
     } catch (e) {
         if (e.code !== "timeout") return toolFailure(e.message);
-        emit(buildReport({ load: { ok: false, code: "timeout", message: e.message } }));
+        emit(buildReport({ load: { ok: false, code: "timeout", message: e.message, ...e.details } }));
         stderr.write(`scenario-run: ${e.message}
 `);
         return 1;
@@ -85,7 +85,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
         if (!load.ok && (load.code === "not-found" || load.code === "launch-failed")) return toolFailure(load.message);
 
         const shotsDir = opts.json ? dirname(resolve(opts.json)) : resolve("out");
-        const report = await collectReport(session, load, { frames: opts.frames, shots: opts.shots, shotsDir, detail: opts.detail });
+        const report = await collectReport(session, load, { frames: opts.frames, shots: opts.shots, shotsDir, detail: opts.detail, name: scenarioName(opts.src) });
         emit(report);
         if (opts.json) stdout.write(`scenario-run: status=${report.status} errors=${report.errors.length} report=${resolve(opts.json)}\n`);
         return exitCodeFor(report);

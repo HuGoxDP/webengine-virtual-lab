@@ -10,7 +10,7 @@ const inside = (root, path) => {
     const rel = relative(root, path);
     return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 };
-const insideAny = (roots, path) => roots.some(root => inside(root, path));
+export const insideAny = (roots, path) => roots.some(root => inside(root, path));
 const bad = message => new AgentError("bad-input", message);
 
 /**
@@ -40,7 +40,8 @@ export function resolveSrc(src, roots) {
     }
     if (OTHER_SCHEME.test(src)) throw bad(`only http(s) URLs and paths are accepted, got "${src.split(":")[0]}:"`);
 
-    const refusal = () => bad(`src is outside the allowed folders (${roots.real.join(", ")}). Pass a path inside one of them, or an http(s) URL.`);
+    const relativeHint = isAbsolute(src) ? "" : ` Relative paths start at the first root (${roots.real[0]}), not at the current folder.`;
+    const refusal = () => bad(`src is outside the allowed folders (${roots.real.join(", ")}).${relativeHint} Pass a path inside one of them, or an http(s) URL.`);
     const lexical = resolve(roots.real[0], src);
     // Refused before any filesystem call, so a UNC or device path outside the roots is never touched.
     if (!insideAny(roots.lexical, lexical)) throw refusal();
