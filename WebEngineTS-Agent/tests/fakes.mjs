@@ -58,7 +58,14 @@ export function fakeSession(over = {}) {
                 case "tree": return { ok: true, value: session.tree, ...(session.treeTruncated ? { truncated: true } : {}) };
                 case "get": return fakeGet(session.tree, args[0]);
                 case "query": return fakeQuery(session.tree, args[0]);
-                case "features": return { ok: true, value: ["query", "ref", "pose", "scenario"] };
+                case "features": return { ok: true, value: ["query", "ref", "pose", "scenario", "time", "input", "click", "visible", "capture2", "test", "profile", "write"] };
+                case "pause": case "resume": return { ok: true, value: { frame: 7 } };
+                case "step": return { ok: true, value: { frame: 7 + args[0], ran: args[0] } };
+                case "timeScale": return { ok: true, value: { timeScale: args[0] ?? 1 } };
+                case "input": return { ok: true, value: { queued: args[0].length } };
+                case "click": return { ok: true, value: { clicked: true, at: { x: 1, y: 2 } } };
+                case "visible": return { ok: true, value: [{ ref: "n1", path: "Cube", rect: { x: 1, y: 2, w: 3, h: 4 }, depth: 5 }] };
+                case "capture": return { ok: true, value: { dataUrl: `data:image/png;base64,${PNG.toString("base64")}`, width: 8, height: 6 } };
                 case "scenario": return { ok: true, value: { class: "Main", fields: { speed: 2 } } };
                 case "logs": return { ok: true, value: { entries: [{ seq: 1, frame: 0, time: 0, level: "log", message: "hi" }], nextSeq: 2, dropped: 0 } };
                 case "memory": return { ok: true, value: { objects: 3 } };

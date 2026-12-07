@@ -19,13 +19,15 @@ export type R<T, C extends string = string> =
 export type BridgeMethod = Exclude<keyof WebEngineBridgeV1, "version">;
 
 export type Session = {
-    load(src: string): Promise<R<LoadInfo, LoadErrorCode>>;
+    load(src: string, options?: { withTests?: boolean }): Promise<R<LoadInfo, LoadErrorCode>>;
     /** Resolves after `n` more engine frames; rejects with `code: "timeout"` past the session timeout. */
     frames(n: number): Promise<void>;
     bridge<K extends BridgeMethod>(m: K, ...a: Parameters<WebEngineBridgeV1[K]>): Promise<Awaited<ReturnType<WebEngineBridgeV1[K]>>>;
     screenshot(type?: "png" | "jpeg"): Promise<Buffer>;
     /** True once the browser has gone away (crash or kill); every later call fails. */
     readonly lost: boolean;
+    /** The browser that started: "msedge", "chromium", another channel name, or "custom" (WETOOLS_BROWSER_PATH). */
+    readonly browser: string;
     close(): Promise<void>;
     /** Wall-clock milliseconds; `loadMs`/`firstFrameMs` are -1 until a load got that far. */
     readonly timings: { launchMs: number; loadMs: number; firstFrameMs: number };
@@ -50,4 +52,4 @@ export type Report = {
     shots: string[];
 };
 
-export function createSession(opts?: { gpu?: boolean; timeoutMs?: number }): Promise<Session>;
+export function createSession(opts?: { gpu?: boolean; timeoutMs?: number; write?: boolean }): Promise<Session>;

@@ -3,6 +3,12 @@
 import { Vector2 } from "./math/Vector2.ts";
 import { KeyCode } from "./KeyCode.ts";
 
+/** One event of host-injected input; `key` is a {@link KeyCode} value, `dy` is in wheel notches (up positive). */
+export type InjectedInput =
+    | { type: "keydown" | "keyup"; key: string }
+    | { type: "pointermove" | "pointerdown" | "pointerup"; x: number; y: number; button?: 0 | 1 | 2 }
+    | { type: "wheel"; dy: number };
+
 /**
  * Provides a static interface for reading player input (keyboard, mouse).
  *
@@ -157,25 +163,11 @@ export class Input {
         const handlers = {
             keydown: (e: KeyboardEvent) => {
                 if (e.repeat) return; // Ignore auto-repeat
-                Input._currentKeys.add(e.code);
-                Input._downKeys.add(e.code);
+                Input._pressKey(e.code);
             },
-            keyup: (e: KeyboardEvent) => {
-                Input._currentKeys.delete(e.code);
-                Input._upKeys.add(e.code);
-            },
-            mousedown: (e: MouseEvent) => {
-                if (e.button >= 0 && e.button <= 2) {
-                    Input._mouseButtons[e.button] = true;
-                    Input._mouseDowns[e.button] = true;
-                }
-            },
-            mouseup: (e: MouseEvent) => {
-                if (e.button >= 0 && e.button <= 2) {
-                    Input._mouseButtons[e.button] = false;
-                    Input._mouseUps[e.button] = true;
-                }
-            },
+            keyup: (e: KeyboardEvent) => Input._releaseKey(e.code),
+            mousedown: (e: MouseEvent) => Input._pressButton(e.button),
+            mouseup: (e: MouseEvent) => Input._releaseButton(e.button),
             mousemove: (e: MouseEvent) => {
                 const rect = Input._canvasRect!;
                 Input._mousePosition.set(
@@ -249,6 +241,9 @@ export class Input {
      * Removes all event listeners. Called when Application shuts down.
      */
     public static _dispose(): void {
+        Input._injected.length = 0;
+        Input._axisValues.set("Horizontal", 0);
+        Input._axisValues.set("Vertical", 0);
         if (!Input._handlers || !Input._canvas) return;
 
         const h = Input._handlers;
@@ -317,13 +312,92 @@ export class Input {
     /**
      * @internal
      * Updates smoothed axis values. Called once per frame by Application
-     * with the current unscaled delta time.
+     * right after `Time._update`, with the unscaled delta time.
      *
      * @param dt  unscaled delta time for this frame (seconds).
      */
     public static _updateAxes(dt: number): void {
         Input._smoothAxis("Horizontal", dt);
         Input._smoothAxis("Vertical", dt);
+    }
+
+    // ==================== HOST INJECTION ====================
+
+    /** Events a host queued with {@link _inject}, applied at the start of the next frame. */
+    private static readonly _injected: InjectedInput[] = [];
+
+    private static _pressKey(code: string): void {
+        Input._currentKeys.add(code);
+        Input._downKeys.add(code);
+    }
+
+    private static _releaseKey(code: string): void {
+        if (!Input._currentKeys.delete(code)) return;
+        Input._upKeys.add(code);
+    }
+
+    private static _pressButton(b: number): void {
+        if (b < 0 || b > 2) return;
+        Input._mouseButtons[b] = true;
+        Input._mouseDowns[b] = true;
+    }
+
+    private static _releaseButton(b: number): void {
+        if (b < 0 || b > 2 || !Input._mouseButtons[b]) return;
+        Input._mouseButtons[b] = false;
+        Input._mouseUps[b] = true;
+    }
+
+    private static _moveTo(x: number, y: number): void {
+        Input._mouseDelta.set(Input._mouseDelta.x + x - Input._mousePosition.x, Input._mouseDelta.y + y - Input._mousePosition.y);
+        Input._mousePosition.set(x, y);
+    }
+
+    /**
+     * @internal
+     * Queues synthetic input from the host. The whole batch is checked first and nothing is queued when any event is
+     * malformed. Returns the problem, or null when the batch was queued.
+     */
+    public static _inject(events: readonly InjectedInput[]): string | null {
+        if (!Array.isArray(events)) return "events must be an array.";
+        const keys: ReadonlySet<string> = new Set(Object.values(KeyCode));
+        for (const [i, e] of events.entries()) {
+            const at = `events[${i}]`;
+            if (typeof e !== "object" || e === null) return `${at} must be an object.`;
+            switch (e.type) {
+                case "keydown":
+                case "keyup":
+                    if (typeof e.key !== "string" || !keys.has(e.key)) return `${at}: unknown key "${String(e.key)}" (use a KeyCode value such as "Space" or "KeyW").`;
+                    break;
+                case "pointermove":
+                case "pointerdown":
+                case "pointerup":
+                    if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) return `${at}: x and y must be finite numbers.`;
+                    if (e.button !== undefined && ![0, 1, 2].includes(e.button)) return `${at}: button must be 0, 1 or 2.`;
+                    break;
+                case "wheel":
+                    if (!Number.isFinite(e.dy)) return `${at}: dy must be a finite number.`;
+                    break;
+                default:
+                    return `${at}: unknown type "${String((e as { type?: unknown }).type)}".`;
+            }
+        }
+        for (const e of events) Input._injected.push({ ...e });
+        return null;
+    }
+
+    /** @internal Applies the queued host input in order. Called by Application at the start of each frame. */
+    public static _applyInjected(): void {
+        for (const e of Input._injected.splice(0)) {
+            switch (e.type) {
+                case "keydown": if (!Input._currentKeys.has(e.key)) Input._pressKey(e.key); break;
+                case "keyup": Input._releaseKey(e.key); break;
+                case "pointermove": Input._moveTo(e.x, e.y); break;
+                case "pointerdown": Input._moveTo(e.x, e.y); Input._pressButton(e.button ?? 0); break;
+                case "pointerup": Input._moveTo(e.x, e.y); Input._releaseButton(e.button ?? 0); break;
+                case "wheel": Input._mouseScrollDelta.set(Input._mouseScrollDelta.x, Input._mouseScrollDelta.y + e.dy); break;
+            }
+        }
     }
 
     // ==================== KEYBOARD API ====================

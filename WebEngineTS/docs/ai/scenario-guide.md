@@ -116,7 +116,8 @@ Lifecycle: `awake` (may be async) once, `start` once, then each frame `fixedUpda
   with `anchoredPosition (0, -20)` (the element's bottom edge 20 above the bottom); top-right is `(1, 0)` with `(-20, 20)`.
 - **Colours are copies.** `material.color` returns a clone and the setter copies, so `material.color.r = 1` or
   `Color.Lerp(a, b, t, material.color)` changes nothing. Assign: `material.color = Color.Lerp(a, b, t)`.
-- **Defaults.** `Mesh.createSphere()` has radius 0.5 (diameter 1), `createCube()` edge 1. `UIText` is left/top aligned.
+- **Defaults.** `Mesh.createSphere()` has radius 0.5 (diameter 1), `createCube()` edge 1, `createPlane()` is 1 x 1 (width, height) in the XZ plane facing +Y, so scale it or pass the size for a floor. `UIText` is left/top aligned.
+- **Hiding.** `go.setActive(false)` hides the object and its children and stops their updates; `activeSelf` is the object's own flag, `activeInHierarchy` is also false when a parent is inactive.
 
 ## Button, text alignment, keys
 
@@ -139,6 +140,8 @@ label.verticalAlignment = VerticalAlignment.Middle; // vertical: Top | Middle | 
 if (Input.getKeyDown(KeyCode.Space)) this.grow();   // true on the frame the key went down
 ```
 
+- `KeyCode` members are DOM `KeyboardEvent.code` names: letters are `KeyCode.KeyN` (not `KeyCode.N`), digits
+  `KeyCode.Digit1`, plus `KeyCode.Space`, `KeyCode.Enter`, `KeyCode.ArrowLeft`.
 - A `Button` needs no `UIImage` or child `UIText`. Its `normalColor` (default dark grey) is drawn over a
   `UIImage` added before it on the same object, so that tint is hidden, and `transition` defaults to `SelectableTransition.None`, so `targetGraphic`
   does nothing. To build a button from a `UIImage` plus a child `UIText` instead, set
@@ -146,7 +149,42 @@ if (Input.getKeyDown(KeyCode.Space)) this.grow();   // true on the frame the key
   per state.
 - Enter and Space also activate the focused control (a clicked button keeps focus), firing `onClick` too. Bind
   a different key, or set `EventSystem.keyboardNavigation = false`, when keys do what the button does.
-- `Input.getAxis` always returns 0 (G10, `known-issues.json`): read `getKey` instead.
+- `Input.getAxis("Horizontal" | "Vertical")` is smoothed WASD/arrow input; `getAxisRaw` is the instant -1/0/1.
+
+## Slider and Toggle
+
+```ts
+import { GameObject, RectTransform, Slider, Toggle, Vector2 } from "WebEngineTS";
+
+/** A speed slider and a pause toggle under `hud` (the Canvas object). */
+export function addControls(hud: GameObject, onSpeed: (value: number) => void): { slider: Slider; toggle: Toggle } {
+    const sliderObject = new GameObject("Speed Slider");
+    sliderObject.transform.setParent(hud.transform, false);
+    const sliderRect = sliderObject.addComponent(RectTransform);
+    sliderRect.anchorMin = new Vector2(0, 0); sliderRect.anchorMax = new Vector2(0, 0);   // top-left, Y-down
+    sliderRect.pivot = new Vector2(0, 0); sliderRect.anchoredPosition = new Vector2(12, 60);
+    sliderRect.sizeDelta = new Vector2(200, 24);
+    const slider = sliderObject.addComponent(Slider);
+    slider.minValue = 0;
+    slider.maxValue = 10;
+    slider.onValueChanged.addListener(onSpeed);
+    slider.setValueWithoutNotify(5);                 // initial state: the listener does not run
+
+    const toggleObject = new GameObject("Pause Toggle");
+    toggleObject.transform.setParent(hud.transform, false);
+    const toggleRect = toggleObject.addComponent(RectTransform);
+    toggleRect.anchorMin = new Vector2(0, 0); toggleRect.anchorMax = new Vector2(0, 0);
+    toggleRect.pivot = new Vector2(0, 0); toggleRect.anchoredPosition = new Vector2(12, 100);
+    toggleRect.sizeDelta = new Vector2(24, 24);
+    const toggle = toggleObject.addComponent(Toggle);
+    toggle.onValueChanged.addListener(paused => sliderObject.setActive(!paused));   // hides the slider while ticked
+    return { slider, toggle };
+}
+```
+
+`slider.value = v` fires `onValueChanged` only when the clamped value actually changes; `setValueWithoutNotify(v)` never
+fires it (use it to reflect state, so a listener that writes the value cannot loop). `Toggle` has the same pair:
+`isOn` and `setIsOnWithoutNotify`. This file is `docs/ai/example-scenario/scripts/Controls.ts`; it is a helper, not a second scenario.
 
 ## Build and run
 
@@ -158,9 +196,20 @@ npm run build -- --scenario <Name>      # ReleaseScenarios/<Name>.zip
 An AI assistant builds and runs any scenario folder (also one outside `Scenarios/`) with the
 WebEngineTS-Agent tools, as the MCP server `webengine` or the `wetools` CLI: `scenario_build` (does it
 compile?), `scenario_run` (`frames`, `shots`), then `scene_tree` / `query` / `inspect` / `logs` in an open
-session. Errors come back as `diagnostics` with `scripts/<File>.ts:<line>`. These tools cannot inject clicks or
-key presses yet, so check UI behaviour by reading state (`inspect`), not by simulating input. The engine does not
+session. Errors come back as `diagnostics` with `scripts/<File>.ts:<line>`. The engine does not
 depend on that repo; this is only a pointer.
+
+### Driving a scenario (AI tools)
+
+Start the server with `--caps control,test,profile,mutate` (each optional) to get more tools:
+
+- `control`: `pause`, then `step {n}` runs whole frames deterministically; `input {events}` sends key presses and
+  `click {id}` clicks a UI object (path or ref) while paused; `resume` continues. Check the effect with `inspect` / `logs`.
+- `test`: `scenario_test {src}` packs `tests/*.ts` (see "Tests for a scenario") and returns pass / fail per test with
+  `tests/File.ts:line`; `name` runs one.
+- `profile {frames}`: a compact timing summary. `mutate` (off unless asked for): change a field or call a script method
+  in the live scene to try a fix before editing the code; the result carries the `before` value that undoes it.
+
 
 ### Check UI at runtime
 
@@ -194,6 +243,45 @@ hierarchy path such as `Root/Child[2]`), `logs(sinceSeq)`, `capture("png" | "jpe
 string), `memory()`, `types()`, `build()`. A closed bridge answers `code: "locked"`.
 
 Scenario code uses plain `Debug.log` / `warn` / `error`; never opens, starts or reads capture.
+
+## Tests for a scenario (ScenarioTest)
+
+A scenario can carry tests that a host runs against the live scene. Put them in `tests/*.ts` next to
+`scripts/`; they are compiled and packed with the scenario, and they are loaded only when the host opened
+the runtime bridge, so a student's run never sees them.
+
+```ts
+import { ScenarioTest, UIText } from "WebEngineTS";
+
+ScenarioTest.define("start button spawns an enemy", async t => {
+    await t.frames(5);                       // whole frames, deterministic (the loop is held paused)
+    await t.click("UI/StartButton");         // path or n<id> ref; a refused click fails the test
+    await t.press("Space");                  // KeyCode value; held one frame, released one frame
+    t.expect(t.find("HUD/Label").getComponent(UIText)!.text).toBe("Score: 10");   // read a component
+    t.expect(t.find("Enemy").activeSelf).toBeTruthy();
+    t.expect(t.find("Player").transform.position.y).toBeCloseTo(1, 2);
+    t.expect(score).toBe(10);
+});
+```
+
+What `t` offers:
+
+- `await t.frames(n: number)`: runs `n` whole frames.
+- `await t.press(key: string, hold = 1)`: a `KeyCode` value such as `"Space"` or `"KeyN"`, held `hold` frames.
+- `await t.click(path: string)`: clicks the UI element at a hierarchy path or `n<id>` ref.
+- `t.find(path: string): GameObject`: a hierarchy path like `"HUD/Label"`; fails the test when nothing is there.
+  Read a component from the result with `getComponent(UIText)!.text`.
+- `t.expect(actual: unknown)`: an expectation, below.
+
+`t.expect(v)` has `toBe` (Object.is), `toBeCloseTo(n, digits = 2)` and `toBeTruthy`. A test ends as `pass`,
+`fail` (an expectation missed: message, expected, actual, stack), `error` (the body threw) or `timeout`
+(more than 3600 frames, or 30 s; `runTest(name, { maxFrames })` changes the frame cap). Test files import
+scripts by relative path (`../scripts/Player.js`). The host lists them with the bridge's `tests()` and runs
+one with `runTest(name)`; `profile(frames)` returns a compact timing summary.
+
+With `RuntimeBridge.enable({ write: true }) ` the host may also change the scene: `set("Lamp/PointLight.intensity", 2)`,
+`call(ref, "Game.Hero", "bump", [1])` (public methods of your own scripts only), `addComponent`, `removeComponent`.
+Each returns a diff whose `before` side undoes it; without the write flag all of them answer `locked`.
 
 ## Do and do not
 

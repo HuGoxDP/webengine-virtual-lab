@@ -1,8 +1,9 @@
 // The host page: opens log capture and the bridge BEFORE any scenario loads, then exposes a small driver API.
-export const BRIDGE_METHODS = ["tree", "get", "logs", "capture", "memory", "types", "build", "query", "scenario", "features"];
+export const BRIDGE_METHODS = ["tree", "get", "logs", "capture", "memory", "types", "build", "query", "scenario", "features", "pause", "resume", "step", "timeScale", "input", "click", "visible", "tests", "runTest", "profile", "set", "call", "addComponent", "removeComponent"];
 export const VIEWPORT = { width: 960, height: 540 };
 
-export function hostHtml() {
+/** @param {{ write?: boolean }} [options]  `write` opens the bridge for scene writes (the mutate group); the lock is fixed once the scenario runs */
+export function hostHtml({ write = false } = {}) {
     return `<!doctype html>
 <meta charset="utf-8"><title>webengine-agent host</title>
 <style>html,body{margin:0;background:#000}canvas{display:block}</style>
@@ -14,7 +15,7 @@ import { Application, RuntimeBridge, Debug, Time } from "/engine.js";
 const raf = () => new Promise(r => requestAnimationFrame(r));
 const message = e => String((e && e.message) || e);
 try {
-    RuntimeBridge.enable();
+    RuntimeBridge.enable(${write ? "{ write: true }" : ""});
     Debug.capture.start();
     const app = new Application(document.getElementById("c"));
     let scenario = null;

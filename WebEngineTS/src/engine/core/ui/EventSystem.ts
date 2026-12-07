@@ -230,6 +230,24 @@ export class EventSystem {
         return EventSystem._selectables;
     }
 
+    /**
+     * @internal
+     * The element that would receive a press at `screen` (canvas-relative CSS pixels) right now, or null when nothing
+     * would, a greyed-out group included. Leaves the per-frame pointer state as it found it.
+     */
+    public static _probe(screen: Vector2): UIBehaviour | null {
+        const over = EventSystem._pointerOverUI;
+        const canvasPoint = EventSystem._canvasPoint.clone();
+        const localPoint = EventSystem._localPoint.clone();
+        try {
+            return EventSystem._hitGraphic(screen);
+        } finally {
+            EventSystem._pointerOverUI = over;
+            EventSystem._canvasPoint.copy(canvasPoint);
+            EventSystem._localPoint.copy(localPoint);
+        }
+    }
+
     /** @internal Registers an on-screen stick for per-frame pointer sampling. */
     public static _registerJoystick(stick: IPointerSampler): void {
         EventSystem._joysticks.add(stick);

@@ -1,4 +1,4 @@
-// Maps stack frames of scenario scripts (`scripts/X.js:line:col`) back to `scripts/X.ts` through the `.js.map` files of a built ZIP.
+// Maps stack frames of scenario scripts and tests (`scripts/X.js:line:col`, `tests/X.js:…`) back to `X.ts` through the `.js.map` files of a built ZIP.
 // A map is untrusted input: size-capped, parsed defensively, never evaluated, and its `sources` are never read; the TypeScript
 // name comes from the script's own ZIP path, so nothing a map says can point outside the scenario.
 import { listEntries, readEntry } from "./zipinfo.mjs";
@@ -6,7 +6,7 @@ import { listEntries, readEntry } from "./zipinfo.mjs";
 export const MAX_MAP_BYTES = 5 * 1024 * 1024;
 const ERROR_LEVELS = new Set(["error", "exception"]);
 // An optional page origin, then the ZIP path the engine names in `//# sourceURL`, then line and column.
-const FRAME = /(?:https?:\/\/[^\s()/]+\/)?(scripts\/[^\s():]+?\.js):(\d+):(\d+)/g;
+const FRAME = /(?:https?:\/\/[^\s()/]+\/)?((?:scripts|tests)\/[^\s():]+?\.js):(\d+):(\d+)/g;
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /** One segment's VLQ fields; throws on a character outside base64. */

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BRIDGE_METHODS, VIEWPORT } from "./host.mjs";
+import { launchContext } from "./launch.mjs";
 import { loadPlaywright } from "./playwright.mjs";
 import { timeoutHint } from "./report.mjs";
 import { startServer } from "./server.mjs";
@@ -147,12 +148,13 @@ const fail = (code, message, stack) => ({ ok: false, code, message, ...(stack ? 
 const errorText = e => (e && e.message) || String(e);
 
 /**
- * @param {{ gpu?: boolean, timeoutMs?: number, stallMs?: number, enginePath?: string, env?: NodeJS.ProcessEnv }} [opts]
+ * @param {{ gpu?: boolean, timeoutMs?: number, stallMs?: number, enginePath?: string, env?: NodeJS.ProcessEnv, write?: boolean }} [opts]
+ *   `write`: open the bridge for scene writes (`set`, `call`, `addComponent`, `removeComponent`); off by default
  *   `stallMs`: a page that does not answer this long is hung and its browser is killed (default 15 s, `WETOOLS_STALL_MS`)
  * @returns {Promise<import("./types").Session>}
  * @throws {AgentError} code "launch-failed" when the engine bundle, Playwright or the browser is missing
  */
-export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, enginePath = join(ROOT, "engine", "WebEngineTS.standalone.js"), env = process.env } = {}) {
+export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, enginePath = join(ROOT, "engine", "WebEngineTS.standalone.js"), env = process.env, write = false } = {}) {
     stallMs ??= Number(env.WETOOLS_STALL_MS) || DEFAULT_STALL_MS;
     if (!existsSync(enginePath)) {
         throw new AgentError("launch-failed", `engine bundle not found at ${enginePath}. Run \`npm run release:local\` in WebEngineTS.`);
@@ -165,11 +167,12 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
     }
 
     sweepStaleProfiles();
-    const server = await startServer({ engineFile: enginePath });
+    const server = await startServer({ engineFile: enginePath, write });
     const timings = { launchMs: -1, loadMs: -1, firstFrameMs: -1 };
     const profileDir = mkdtempSync(join(tmpdir(), `${PROFILE_PREFIX}${process.pid}-`));
     const profileName = basename(profileDir);
     let context;
+    let browser = "";
     let page;
     let browserPid = 0;
     let closed = false;
@@ -201,12 +204,11 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
     };
     try {
         const started = Date.now();
-        context = await playwright.chromium.launchPersistentContext(profileDir, {
-            ...(env.WETOOLS_BROWSER_PATH ? { executablePath: env.WETOOLS_BROWSER_PATH } : { channel: "msedge" }),
+        ({ context, browser } = await launchContext(playwright.chromium, profileDir, {
             headless: !gpu,
             args: [...(gpu ? GPU : SOFTWARE_GL), ...NO_CRASH_REPORTER],
             viewport: VIEWPORT,
-        });
+        }, env));
         page = context.pages()[0] ?? await context.newPage();
         // The browser's pid: kill target now, and for the next launch's sweep if this process dies hard.
         try {
@@ -308,12 +310,13 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
 
     return {
         timings,
+        browser,
         get lost() { return lost; },
 
-        async load(src) {
+        async load(src, { withTests = false } = {}) {
             let source;
             try {
-                source = await readSource(src, { timeoutMs, env });
+                source = await readSource(src, { timeoutMs, env, withTests });
             } catch (e) {
                 return { ...fail(e.code ?? "load-error", errorText(e)), ...(e.details?.diagnostics ? { diagnostics: e.details.diagnostics } : {}) };
             }
@@ -366,6 +369,8 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
                 const answer = await guard(page.evaluate(([m, a]) => { const b = globalThis.__webengine_bridge__; return m === "features" ? { ok: true, value: [...(b.features ?? [])] } : b[m](...a); }, [method, args]), limit());
                 if (answer === SLOW || answer === STALL) return fail("error", `bridge.${method} did not answer within ${limit()} ms`);
                 if (method === "logs" && answer.ok && Array.isArray(answer.value?.entries)) answer.value.entries = answer.value.entries.map(e => mapper.entry(e));
+                const failure = method === "runTest" && answer.ok ? answer.value?.failure : null;
+                if (failure) Object.assign(failure, mapper.map(failure.stack));
                 return answer;
             } catch (e) {
                 return fail("error", `bridge.${method} failed: ${errorText(e)}`);

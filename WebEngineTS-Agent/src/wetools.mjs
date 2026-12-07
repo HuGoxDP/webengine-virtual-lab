@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { COMMON_OPTIONS, COMMON_USAGE, commonOptions } from "./options.mjs";
 import { createToolbox, resultText } from "./toolbox.mjs";
 
-const USAGE = `usage: wetools <tool> ['<json arguments>' | -] [--root <dir>]... [--timeout ms] [--out dir]
+const USAGE = `usage: wetools <tool> ['<json arguments>' | -] [--root <dir>]... [--timeout ms] [--caps a,b] [--out dir]
        wetools batch [options]        one JSON object per stdin line: {"tool": "...", "args": {...}}
        wetools --list                 tool names and descriptions
 Prints the tool's JSON (exit 0), or {"code","message"} (exit 1). Exit is also 1 when scenario_run/open/build
@@ -56,7 +56,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
     let options;
     try {
         parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true });
-        if (!parsed.values.help && !parsed.values.list) options = commonOptions(parsed.values, env);
+        if (!parsed.values.help) options = commonOptions(parsed.values, env);
     } catch (e) {
         stderr.write(`wetools: ${e.message}\n${USAGE}\n`);
         return 2;

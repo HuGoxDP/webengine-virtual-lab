@@ -353,6 +353,9 @@ export interface IScenarioScriptSource {
      * @throws if the module is not one of {@link listScripts}.
      */
     readScript(path: string): Promise<string>;
+
+    /** Compiled scenario tests, as `tests/*.js` paths; read through {@link readScript}. Absent when the source carries none. */
+    listTests?(): readonly string[];
 }
 
 // ==================== SCENARIO CONTEXT ====================

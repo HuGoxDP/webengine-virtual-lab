@@ -29,8 +29,8 @@ Import everything from `"WebEngineTS"`. Never import `three`.
 | `UnityEngine.Object` | `EngineObject` | `EngineObject.Instantiate(obj)`, `EngineObject.Destroy(obj, delay?)`, `EngineObject.DontDestroyOnLoad`, `EngineObject.FindObjectOfType(Type)`, `FindObjectsOfType`. missing: a global Instantiate or Destroy function (use the statics above). |
 | `Time` | `Time` | `deltaTime`, `fixedDeltaTime`, `time`, `timeScale`, `unscaledDeltaTime`, `unscaledTime`, `frameCount`, `smoothDeltaTime`, `realtimeSinceStartup`. |
 | `1f / Time.unscaledDeltaTime` (FPS) | `1 / Time.unscaledDeltaTime` | No `fps` property; guard against 0 on the first frame. |
-| `Input` | `Input` | `getKey`, `getKeyDown`, `getKeyUp`, `getMouseButton*`, `mousePosition`, `mouseDelta`, `mouseScrollDelta`, `anyKey`, `lockCursor`/`unlockCursor`. `getAxis` currently always returns 0 (engine gap G10): read keys instead. Also `Gamepad` and `Touch`. |
-| `KeyCode` | `KeyCode` | Enum of DOM `KeyboardEvent.code` values. |
+| `Input` | `Input` | `getKey`, `getKeyDown`, `getKeyUp`, `getMouseButton*`, `mousePosition`, `mouseDelta`, `mouseScrollDelta`, `anyKey`, `lockCursor`/`unlockCursor`. `getAxis`/`getAxisRaw` for Horizontal and Vertical (WASD and arrows). Also `Gamepad` and `Touch`. |
+| `KeyCode` | `KeyCode` | Enum of DOM `KeyboardEvent.code` values: `KeyCode.KeyN` (not `N`), `KeyCode.Digit1`, `KeyCode.Space`, `KeyCode.ArrowLeft`. |
 | `Resources` | `Resources` | `load`, `loadAsync`, `tryLoad`, `loadAll`, `exists`, `getUrl`, `release`. Reads the scenario archive (`assets/`). |
 | `Debug` | `Debug` | `Debug.log`, `warn`, `error`, `assert`. Host-only log capture: `Debug.capture` (see AGENTS.md). missing: `DrawLine`, `LogFormat`, `LogException`. |
 | `SceneManager` | `SceneManager` | `loadScene(name, LoadSceneMode?)`, `createScene`, `activeScene`, `getSceneByName`, `unloadScene`, events `onSceneLoaded`, `onSceneUnloaded`, `onActiveSceneChanged`. missing: loading by build index. |
@@ -52,7 +52,7 @@ Import everything from `"WebEngineTS"`. Never import `three`.
 | `AudioSource`, `AudioListener`, `AudioClip` | same names | `play`, `pause`, `stop`, `volume`, `loop`, `spatialBlend`. |
 | `ParticleSystem` | `ParticleSystem` | |
 | `Vector2/3/4`, `Quaternion`, `Matrix4x4`, `Color`, `Bounds`, `Rect`, `Ray` | same names | `Quaternion.euler(x, y, z)`, `Vector3.zero`. `Mathf` functions are lower-case: `clamp`, `lerp`, `smoothDamp`. |
-| `Random` | missing | Use `Math.random()` or a seeded generator of your own. |
+| `Random` | `Random` | `Random.value` in [0, 1), `Random.range(a, b)` (float [a, b], integers [a, b)), `Random.seed(n)` for a repeatable sequence. |
 | `Screen` | missing | Read `Camera.pixelWidth` / `pixelHeight`. |
 | `Cursor` | missing | `Input.lockCursor()`, `unlockCursor()`, `Input.cursorLocked`. |
 | `PlayerPrefs` | missing | Keep state in memory; report outcomes with `reportResult`. |

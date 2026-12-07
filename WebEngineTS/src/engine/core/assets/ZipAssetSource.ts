@@ -77,13 +77,20 @@ export class ZipAssetSource implements IAssetSource {
             .filter(path => path.endsWith(".js"));
     }
 
+    /** Every `.js` module under the archive's `tests/` directory (scenario tests; only imported when a host asks). */
+    public listTests(): readonly string[] {
+        return this.list("tests/")
+            .map(path => path.replace(/\\/g, "/"))
+            .filter(path => path.endsWith(".js"));
+    }
+
     /**
      * Reads one module's source text.
      *
-     * @param path — a script path, with or without the `scripts/` prefix.
+     * @param path — a script path, with or without the `scripts/` prefix; `tests/` paths are read as they are.
      */
     public async readScript(path: string): Promise<string> {
-        return this.readText(path.startsWith("scripts/") ? path : `scripts/${path}`);
+        return this.readText(path.startsWith("scripts/") || path.startsWith("tests/") ? path : `scripts/${path}`);
     }
 
     // ==================== IAssetSource ====================

@@ -21,11 +21,11 @@ import { PNG, bigTree, fakeSession, fakeToolbox, parse, workspace } from "./fake
 import { FIXTURES, captureIo, tempDir } from "./helpers.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const TOOLS = ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "wait_frames", "api_lookup", "session_close"];
-const SESSION_TOOLS = ["scene_tree", "query", "inspect", "logs", "screenshot", "memory", "wait_frames", "session_close"];
+const TOOLS = ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "session_close"];
+const SESSION_TOOLS = ["scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "session_close"];
 const VALID = {
     scenario_build: { src: "ok.zip" }, scenario_open: { src: "ok.zip" }, scenario_run: { src: "ok.zip", frames: 3, shots: [0, 2] },
-    scene_tree: {}, query: { name: "Cube" }, inspect: { id: "Cube" }, logs: {}, screenshot: {}, memory: {}, wait_frames: { n: 2 }, api_lookup: { query: "Vector3" }, session_close: {},
+    scene_tree: {}, query: { name: "Cube" }, inspect: { id: "Cube" }, logs: {}, screenshot: {}, memory: {}, visible: {}, wait_frames: { n: 2 }, api_lookup: { query: "Vector3" }, session_close: {},
 };
 // One bad argument set per tool: wrong type, out of range, unknown key, missing required.
 const INVALID = {
@@ -36,8 +36,9 @@ const INVALID = {
     query: [{ limit: 0 }, { limit: 2001 }, { match: "regex" }, { with: [] }, { with: [""] }, { with: "Camera" }, { active: "maybe" }, { fields: [] }, { format: "html" }, { nope: 1 }],
     inspect: [{}, { id: "" }, { id: 3 }],
     logs: [{ sinceSeq: -1 }, { sinceSeq: 1.5 }, { sinceSeq: "x" }],
-    screenshot: [{ type: "gif" }],
+    screenshot: [{ type: "gif" }, { width: 5000 }, { height: 0 }, { camera: "" }, { object: 3 }],
     memory: [{ x: 1 }],
+    visible: [{ limit: 0 }, { limit: 1001 }, { format: "xml" }, { camera: "" }, { nope: 1 }],
     wait_frames: [{}, { n: 0 }, { n: 601 }, { n: 1.5 }, { frames: 0 }, { n: 2, frames: 2 }],
     api_lookup: [{}, { query: "" }, { query: "x", limit: 0 }, { query: "x", limit: 51 }],
     session_close: [{ force: true }],
@@ -274,7 +275,7 @@ describe("session tools over the fake session", () => {
         assert.equal(both.code, "bad-input");
         assert.match(both.message, /n and frames/);
         const schema = toolbox.tools.find(t => t.name === "wait_frames").inputSchema;
-        assert.deepEqual(Object.keys(schema.properties), ["n", "frames"]);
+        assert.deepEqual(Object.keys(schema.properties), ["n", "frames", "pause", "timeScale"]);
         assert.equal(schema.required, undefined);
         assert.equal(schema.oneOf.length, 2);
 
@@ -706,8 +707,8 @@ describe("api_lookup hit shape, inherited members, fallback, known issues", () =
 describe("shared options", () => {
     test("the allowed root defaults to the folder that holds this repo; --timeout is bounded", async () => {
         const { commonOptions } = await import("../src/options.mjs");
-        assert.deepEqual(commonOptions({}, {}), { roots: [dirname(ROOT)], timeoutMs: 60000 });
-        assert.deepEqual(commonOptions({ root: ["a"], timeout: "5000" }, { WETOOLS_ROOTS: "b" }), { roots: ["a"], timeoutMs: 5000 });
+        assert.deepEqual(commonOptions({}, {}), { roots: [dirname(ROOT)], timeoutMs: 60000, caps: [] });
+        assert.deepEqual(commonOptions({ root: ["a"], timeout: "5000" }, { WETOOLS_ROOTS: "b" }), { roots: ["a"], timeoutMs: 5000, caps: [] });
         assert.deepEqual(commonOptions({}, { WETOOLS_ROOTS: ["b", "c"].join(process.platform === "win32" ? ";" : ":") }).roots, ["b", "c"]);
         assert.throws(() => commonOptions({ timeout: "99" }, {}), /--timeout/);
         assert.throws(() => commonOptions({ timeout: "3600001" }, {}), /--timeout/);

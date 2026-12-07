@@ -18,7 +18,8 @@ cd ../virtual-lab/e2e && npm ci                                           # Play
 cd ../.. && cp WebEngineTS-Agent/.mcp.example.json ./.mcp.json            # коренева конфігурація для MCP-клієнтів
 ```
 
-Потрібні Node 22.2+, Microsoft Edge (або `WETOOLS_BROWSER_PATH=<exe на базі Chromium>`) і встановлений
+Потрібні Node 22.2+, Microsoft Edge (або `WETOOLS_BROWSER_PATH=<exe на базі Chromium>`; без Edge береться власний
+Chromium від Playwright, `WETOOLS_BROWSER_CHANNEL=none` пропускає Edge, інше значення задає канал Playwright) і встановлений
 Playwright. Playwright береться з `virtual-lab/e2e` (як і в скриптах самоперевірки рушія); інше місце
 задають через `PLAYWRIGHT_E2E_DIR`. Для пакування *теки* сценарію потрібен `../ScenarioCreator`
 (або `WETOOLS_SCENARIO_CREATOR`). Інструмент `api_lookup` читає `../WebEngineTS/docs/ai/api.json`
@@ -62,17 +63,17 @@ node bin/scenario-run.mjs <тека|zip|url> [--frames N] [--shots 0,119] [--jso
 
 Та сама `Session` як stdio MCP-сервер (`bin/webengine-mcp.mjs`, ідентифікатор сервера `webengine`) і як CLI
 (`bin/wetools.mjs`): `scenario_build`, `scenario_open`, `scenario_run`, `scene_tree`, `query`, `inspect`, `logs`,
-`screenshot`, `memory`, `wait_frames`, `api_lookup`, `session_close`. Лише читання: інструменти запускають і
-спостерігають, але ніколи не змінюють запущений сценарій. `scene_tree`/`query`/`inspect` приймають refs, `format:"text"` і `file`; помилки містять `source {file,line,col}`; результати `api_lookup` мають `signature` і `knownIssue`. Щоб підключити сервер до клієнта, скопіюйте
+`screenshot`, `memory`, `visible`, `wait_frames`, `api_lookup`, `session_close`. Ці основні інструменти запускають і
+спостерігають, але ніколи не змінюють запущений сценарій. `--caps control` (або `WETOOLS_CAPS=control`) додає `pause`, `resume`, `step`, `input` і `click` для детермінованого керування; `--caps test` додає `scenario_test` (запускає `tests/*.ts` сценарію, збої з `tests/File.ts:line`), `--caps profile` додає `profile` (стисле зведення часу кадрів), `--caps mutate` додає `mutate` (змінює живу сцену; типово вимкнено); `screenshot` приймає `camera`, `object` і розмір для малого знімка одного об'єкта. `scene_tree`/`query`/`inspect` приймають refs, `format:"text"` і `file`; помилки містять `source {file,line,col}`; результати `api_lookup` мають `signature` і `knownIssue`. Щоб підключити сервер до клієнта, скопіюйте
 `.mcp.example.json` у кореневий `.mcp.json`. `src` обмежений дозволеними коренями (типово — тека, що містить
-цей репозиторій; `--root`, `WETOOLS_ROOTS`) або URL з `http(s)`. Схеми, помилки й приклади:
+цей репозиторій; `--root`, `WETOOLS_ROOTS`) або URL з `http(s)`. Сервер також віддає AI-документацію рушія як MCP-ресурси (`webengine://docs/...`) і підказку `write-scenario`. Схеми, помилки й приклади:
 [docs/tools.uk.md](docs/tools.uk.md). Перевірені запуски з Claude Code та opencode: `docs/transcripts/`.
 
 `wetools` завершується з кодом 1, коли інструмент сценарію повідомляє статус, відмінний від ok; `batch` зупиняється на першому збої (`--keep-going`, щоб продовжити).
 Числа й булеві значення можна надсилати рядками (`"60"`, `"true"`). Тека, що не змінилася з останнього build/open/run, повторно не пакується.
 
 Змінні середовища: `WETOOLS_SCENARIO_CREATOR`, `WETOOLS_BROWSER_PATH`, `WETOOLS_BROWSER=0` (для тестів),
-`WETOOLS_ROOTS`, `WETOOLS_API_JSON` (типово `../WebEngineTS/docs/ai/api.json`), `WETOOLS_IDLE_MS` (закриття за бездіяльності, типово 600000, 0 — вимкнено),
+`WETOOLS_ROOTS`, `WETOOLS_CAPS`, `WETOOLS_BROWSER_CHANNEL`, `WETOOLS_API_JSON` (типово `../WebEngineTS/docs/ai/api.json`), `WETOOLS_IDLE_MS` (закриття за бездіяльності, типово 600000, 0 — вимкнено),
 `WETOOLS_STALL_MS` (поріг зависання, типово 15000).
 
 ## Session API

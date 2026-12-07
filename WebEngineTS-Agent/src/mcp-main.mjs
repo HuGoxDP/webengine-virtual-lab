@@ -6,7 +6,7 @@ import { COMMON_OPTIONS, COMMON_USAGE, commonOptions } from "./options.mjs";
 import { exitOnSignals } from "./session.mjs";
 import { createToolbox } from "./toolbox.mjs";
 
-const USAGE = `usage: webengine-mcp [--root <dir>]... [--timeout ms]
+const USAGE = `usage: webengine-mcp [--root <dir>]... [--timeout ms] [--caps a,b]
 Stdio MCP server (id "webengine"): see docs/tools.md.
 ${COMMON_USAGE}`;
 

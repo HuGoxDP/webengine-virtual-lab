@@ -54,6 +54,10 @@ const _noCameraColor = new Color(0, 0, 0.13, 1);
 export interface CaptureFrameOptions {
     /** Widest the image may be, in pixels; a larger frame is scaled down with its aspect kept, never up. Default 1920. */
     maxWidth?: number;
+    /** Tallest the image may be, in pixels; same rule as `maxWidth`. Default unlimited. */
+    maxHeight?: number;
+    /** Copies only this region (canvas-relative CSS pixels, clipped to the canvas) instead of the whole frame. */
+    crop?: { x: number; y: number; w: number; h: number };
     /** Encoding. Default `"image/png"`. */
     type?: "image/png" | "image/jpeg";
     /** JPEG quality 0..1; ignored for PNG. Default 0.92. */
@@ -370,6 +374,9 @@ export class Application {
     /** Whether the game loop is active. */
     public isPlaying: boolean = false;
 
+    private _hostPaused = false;
+    private _rafPending = false;
+
     /**
      * When `true`, {@link loadScenarioFromBuffer} / {@link loadScenarioFromUrl}
      * pre-compile all shaders (via {@link warmupShaders}) during loading, before
@@ -454,6 +461,11 @@ export class Application {
      * @throws (as a rejection) when there is no DOM, the canvas has no size, or the graphics context is lost.
      */
     public captureFrame(options: CaptureFrameOptions = {}): Promise<Blob> {
+        return this._captureSized(options).then(r => r.blob);
+    }
+
+    /** @internal {@link captureFrame} that also reports the size of the image it produced. */
+    public _captureSized(options: CaptureFrameOptions = {}): Promise<{ blob: Blob; width: number; height: number }> {
         try {
             return this._capture(options);
         } catch (error) {
@@ -461,17 +473,31 @@ export class Application {
         }
     }
 
-    private _capture(options: CaptureFrameOptions): Promise<Blob> {
+    private _capture(options: CaptureFrameOptions): Promise<{ blob: Blob; width: number; height: number }> {
         if (typeof document === "undefined") throw new Error("[Application] captureFrame() needs a DOM.");
         const source = this.canvas;
         if (!(source.width > 0 && source.height > 0)) throw new Error("[Application] captureFrame(): the canvas has no size.");
         if (this._internalThreeRenderer?.getContext().isContextLost()) throw new Error("[Application] captureFrame(): the graphics context is lost.");
 
         const type = options.type === "image/jpeg" ? "image/jpeg" : "image/png";
-        const maxWidth = Number.isFinite(options.maxWidth) && options.maxWidth! >= 1 ? options.maxWidth! : 1920;
-        const scale = Math.min(1, maxWidth / source.width);
-        const width = Math.max(1, Math.round(source.width * scale));
-        const height = Math.max(1, Math.round(source.height * scale));
+        const limit = (v: number | undefined, dflt: number): number => (Number.isFinite(v) && v! >= 1 ? v! : dflt);
+
+        // The crop is in CSS pixels; the canvas may be backed by more or fewer.
+        const css = source.getBoundingClientRect();
+        const kx = css.width > 0 ? source.width / css.width : 1;
+        const ky = css.height > 0 ? source.height / css.height : 1;
+        let sx = 0, sy = 0, sw = source.width, sh = source.height;
+        if (options.crop) {
+            const c = options.crop;
+            const x0 = Math.max(0, Math.floor(c.x * kx)), y0 = Math.max(0, Math.floor(c.y * ky));
+            const x1 = Math.min(source.width, Math.ceil((c.x + c.w) * kx)), y1 = Math.min(source.height, Math.ceil((c.y + c.h) * ky));
+            if (!(x1 > x0 && y1 > y0)) throw new Error("[Application] captureFrame(): the crop is outside the canvas.");
+            sx = x0; sy = y0; sw = x1 - x0; sh = y1 - y0;
+        }
+
+        const scale = Math.min(1, limit(options.maxWidth, 1920) / sw, limit(options.maxHeight, Infinity) / sh);
+        const width = Math.max(1, Math.round(sw * scale));
+        const height = Math.max(1, Math.round(sh * scale));
 
         const out = document.createElement("canvas");
         out.width = width;
@@ -486,12 +512,15 @@ export class Application {
             ctx.fillRect(0, 0, width, height);
         }
         ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(source, 0, 0, width, height);
-        for (const surface of Canvas._overlaySurfaces()) ctx.drawImage(surface, 0, 0, width, height);
+        ctx.drawImage(source, sx, sy, sw, sh, 0, 0, width, height);
+        for (const surface of Canvas._overlaySurfaces()) {
+            const fx = surface.width / source.width, fy = surface.height / source.height;
+            ctx.drawImage(surface, sx * fx, sy * fy, sw * fx, sh * fy, 0, 0, width, height);
+        }
 
         const quality = Number.isFinite(options.quality) ? Math.min(1, Math.max(0, options.quality!)) : 0.92;
-        return new Promise<Blob>((resolve, reject) => {
-            out.toBlob(blob => (blob ? resolve(blob) : reject(new Error("[Application] captureFrame(): the browser could not encode the image."))), type, quality);
+        return new Promise((resolve, reject) => {
+            out.toBlob(blob => (blob ? resolve({ blob, width, height }) : reject(new Error("[Application] captureFrame(): the browser could not encode the image."))), type, quality);
         });
     }
 
@@ -506,6 +535,7 @@ export class Application {
     public run(): void {
         if (this.isPlaying) return;
         this.isPlaying = true;
+        this._hostPaused = false;
         this._firstRender = true;
         Profiler._reset();
         this._lastFrameTime = performance.now();
@@ -898,13 +928,11 @@ export class Application {
      * reaches the host, and the frame it broke stays broken.
      */
     private _loop = (): void => {
-        if (!this.isPlaying) return;
+        this._rafPending = false;
+        if (!this.isPlaying || this._hostPaused) return;
+        this._rafPending = true;
         requestAnimationFrame(this._loop);
 
-        // Roll the marker profiler to a new frame (no-op unless Profiler.enabled).
-        Profiler._beginFrame();
-
-        // 1. Compute delta time
         const now = performance.now();
         let frameDelta = (now - this._lastFrameTime) / 1000;
         this._lastFrameTime = now;
@@ -914,8 +942,67 @@ export class Application {
             frameDelta = EngineSettings.Time.MAX_DELTA_TIME;
         }
 
+        this._runFrame(frameDelta, now);
+    };
+
+    /**
+     * @internal
+     * Stops the wall-clock loop: no frame runs until {@link _hostResume} or
+     * {@link _hostStep}. Returns false when the loop is not running.
+     */
+    public _hostPause(): boolean {
+        if (!this.isPlaying) return false;
+        this._hostPaused = true;
+        return true;
+    }
+
+    /** @internal Restarts the wall-clock loop; its first delta is measured from now, not from the pause. */
+    public _hostResume(): void {
+        if (!this._hostPaused) return;
+        this._hostPaused = false;
+        this._lastFrameTime = performance.now();
+        if (this.isPlaying && !this._rafPending) {
+            this._rafPending = true;
+            requestAnimationFrame(this._loop);
+        }
+    }
+
+    /** @internal True while {@link _hostPause} holds the loop. */
+    public get _isHostPaused(): boolean {
+        return this._hostPaused;
+    }
+
+    /**
+     * @internal
+     * Runs `count` whole frames of `dt` seconds each, synchronously, rendering
+     * every one. Only while paused. A callback that throws ends the batch; the
+     * error comes back with the `Time.frameCount` of the frame it broke.
+     */
+    public _hostStep(count: number, dt: number): { ran: number; error?: { frame: number; message: string; stack?: string } } {
+        if (!this._hostPaused) throw new Error("[Application] _hostStep() needs the loop paused.");
+        let ran = 0;
+        for (; ran < count; ran++) {
+            try {
+                this._runFrame(dt, performance.now());
+            } catch (e) {
+                const err = e instanceof Error ? e : new Error(String(e));
+                return { ran: ran + 1, error: { frame: Time.frameCount, message: `${err.name}: ${err.message}`, stack: err.stack } };
+            }
+        }
+        return { ran };
+    }
+
+    /** One frame of the given delta; the body shared by the wall-clock loop and {@link _hostStep}. */
+    private _runFrame(frameDelta: number, now: number): void {
+        // Roll the marker profiler to a new frame (no-op unless Profiler.enabled).
+        Profiler._beginFrame();
+
+        // Host-injected input lands before anything reads it, so this frame sees it.
+        Input._applyInjected();
+
         // 2. Update engine time
         Time._update(frameDelta);
+        Input._updateAxes(Time.unscaledDeltaTime);
 
         // 2a. Poll gamepads (once per frame, before any Update sees input)
         Gamepad._update();
@@ -1072,7 +1159,7 @@ export class Application {
                 fixedUpdateMs, updateMs, lateUpdateMs, renderMs,
             );
         }
-    };
+    }
 
     // ==================== RENDERING (PRIVATE) ====================
 

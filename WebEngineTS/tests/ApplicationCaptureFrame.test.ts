@@ -27,7 +27,7 @@ class FakeBackend implements RenderBackend {
     public dispose(): void {}
 }
 
-interface Scratch { width: number; height: number; fills: string[]; draws: { w: number; h: number }[]; images: unknown[]; toBlobArgs: { type?: string; quality?: number } }
+interface Scratch { width: number; height: number; fills: string[]; draws: { w: number; h: number }[]; images: unknown[]; sources: number[][]; toBlobArgs: { type?: string; quality?: number } }
 
 function installDom(source: { width: number; height: number }) {
     const g = globalThis as Record<string, unknown>;
@@ -38,7 +38,7 @@ function installDom(source: { width: number; height: number }) {
         addEventListener: () => {}, removeEventListener: () => {}, pointerLockElement: null,
         createElement: (tag: string) => {
             if (tag !== "canvas") throw new Error(`unexpected ${tag}`);
-            const record: Scratch = { width: 0, height: 0, fills: [], draws: [], images: [], toBlobArgs: {} };
+            const record: Scratch = { width: 0, height: 0, fills: [], draws: [], images: [], sources: [], toBlobArgs: {} };
             scratch.push(record);
             return {
                 get width() { return record.width; }, set width(v: number) { record.width = v; },
@@ -47,7 +47,7 @@ function installDom(source: { width: number; height: number }) {
                     set fillStyle(v: string) { record.fills.push(v); },
                     fillRect: () => {},
                     set imageSmoothingQuality(_v: string) {},
-                    drawImage: (img: unknown, _x: number, _y: number, w: number, h: number) => { events.push("copy"); record.images.push(img); record.draws.push({ w, h }); },
+                    drawImage: (img: unknown, ...a: number[]) => { events.push("copy"); record.images.push(img); record.sources.push(a.length === 8 ? a.slice(0, 4) : []); const [w, h] = a.length === 8 ? a.slice(6) : a.slice(2); record.draws.push({ w, h }); },
                 }),
                 toBlob: (cb: (b: Blob | null) => void, type?: string, quality?: number) => { record.toBlobArgs = { type, quality }; cb(new Blob(["img"], { type })); },
             };
@@ -149,5 +149,25 @@ describe("Application.captureFrame", { timeout: 30_000 }, () => {
         const original = g.document.createElement;
         g.document.createElement = (tag: string) => ({ ...original(tag), toBlob: cb => cb(null) });
         await expect(app.captureFrame()).rejects.toThrow(/could not encode/);
+    });
+
+    test("crop copies only that region (clipped to the canvas) and fits it inside maxWidth and maxHeight", async () => {
+        const app = await makeApp(1000, 800);
+        const r = await app._captureSized({ crop: { x: 900, y: 100, w: 400, h: 200 }, maxWidth: 50, maxHeight: 20 });
+
+        const out = dom.scratch[0];
+        expect(out.sources[0]).toEqual([900, 100, 100, 200]);
+        expect([r.width, r.height, out.width, out.height]).toEqual([10, 20, 10, 20]);
+        expect(r.blob).toBeInstanceOf(Blob);
+    });
+
+    test("a crop wholly outside the canvas is a rejection, not a blank picture", async () => {
+        const app = await makeApp(1000, 800);
+        await expect(app._captureSized({ crop: { x: 1200, y: 0, w: 10, h: 10 } })).rejects.toThrow(/outside the canvas/);
+    });
+
+    test("a rejection from _captureSized is delivered as a promise even for a synchronous failure", async () => {
+        const app = await makeApp(0, 0);
+        await expect(app._captureSized()).rejects.toThrow(/no size/);
     });
 });

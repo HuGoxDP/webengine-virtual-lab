@@ -17,7 +17,8 @@ cd ../virtual-lab/e2e && npm ci                                           # Play
 cd ../.. && cp WebEngineTS-Agent/.mcp.example.json ./.mcp.json            # repository root: MCP client config
 ```
 
-Needs Node 22.2+, Microsoft Edge (or `WETOOLS_BROWSER_PATH=<chromium-based exe>`), and a Playwright
+Needs Node 22.2+, Microsoft Edge (or `WETOOLS_BROWSER_PATH=<chromium-based exe>`; without Edge, Playwright's own Chromium
+is used, and `WETOOLS_BROWSER_CHANNEL=none` skips Edge, another value names a Playwright channel), and a Playwright
 install. Playwright is borrowed from `virtual-lab/e2e` (or `testv/virtual-lab/e2e`), like the engine's smoke
 scripts; set `PLAYWRIGHT_E2E_DIR` for another location. Packing a scenario *folder* uses
 `../ScenarioCreator` (or `WETOOLS_SCENARIO_CREATOR`); `api_lookup` reads `../WebEngineTS/docs/ai/api.json`
@@ -62,10 +63,11 @@ is cleaned (browser included) by the next launch. An idle session is closed afte
 
 The same `Session` as a stdio MCP server (`bin/webengine-mcp.mjs`, server id `webengine`) and as a CLI
 (`bin/wetools.mjs`): `scenario_build`, `scenario_open`, `scenario_run`, `scene_tree`, `query`, `inspect`, `logs`,
-`screenshot`, `memory`, `wait_frames`, `api_lookup`, `session_close`. Read-only: they run and observe, they
-never change a running scenario. `scene_tree`/`query`/`inspect` take refs, `format:"text"` and `file`; errors carry `source {file,line,col}`; `api_lookup` hits carry `signature` and `knownIssue`. Add the server to a client with `.mcp.example.json` (copy it to the workspace
+`screenshot`, `memory`, `visible`, `wait_frames`, `api_lookup`, `session_close`. These core tools run and observe, they
+never change a running scenario. `--caps control` (or `WETOOLS_CAPS=control`) adds `pause`, `resume`, `step`, `input` and `click` to drive it
+deterministically; `--caps test` adds `scenario_test` (runs the scenario's `tests/*.ts`, failures with `tests/File.ts:line`), `--caps profile` adds `profile` (a compact frame-time summary) and `--caps mutate` adds `mutate` (changes the live scene; off by default); `screenshot` takes `camera`, `object` and a size for a small picture of one thing. `scene_tree`/`query`/`inspect` take refs, `format:"text"` and `file`; errors carry `source {file,line,col}`; `api_lookup` hits carry `signature` and `knownIssue`. Add the server to a client with `.mcp.example.json` (copy it to the workspace
 `.mcp.json`). `src` is limited to the allowed roots (default: the folder that holds this repo; `--root`,
-`WETOOLS_ROOTS`) or an http(s) URL. Schemas, errors and examples: `docs/tools.md`. Verified runs from Claude
+`WETOOLS_ROOTS`) or an http(s) URL. The server also lists the engine's AI docs as MCP resources (`webengine://docs/...`) and a `write-scenario` prompt. Schemas, errors and examples: `docs/tools.md`. Verified runs from Claude
 Code and opencode: `docs/transcripts/`.
 
 `wetools` exits 1 when a scenario tool reports a status other than ok; `batch` stops at the first failure (`--keep-going` to continue).

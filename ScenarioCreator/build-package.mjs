@@ -63,6 +63,7 @@ function parseArgs() {
     let strict = false;
     let sourceMaps = false;
     let includeTests = false;
+    let withTests = false;
     let dir = null;
     let out = null;
     let engineTypes = null;
@@ -102,6 +103,10 @@ function parseArgs() {
             includeTests = true;
             continue;
         }
+        if (arg === "--with-tests") {
+            withTests = true;
+            continue;
+        }
         if (arg === "--scenario") {
             const value = args[i + 1];
             if (!value || value.startsWith("--")) {
@@ -128,6 +133,7 @@ function parseArgs() {
         strict,
         sourceMaps,
         includeTests,
+        withTests,
         dir,
         out,
         engineTypes,
@@ -198,7 +204,7 @@ function detectEntryPoint(scriptsDir) {
     return relativeTsPath.replace(/\.ts$/, ".js");
 }
 
-function compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings = null, sourceMaps = false) {
+function compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings = null, sourceMaps = false, withTests = false) {
     const tscPath = path.join(rootDir, "node_modules", "typescript", "lib", "tsc.js");
     if (!existsSync(tscPath)) {
         throw new Error("TypeScript is not installed at root. Run: npm install");
@@ -209,6 +215,10 @@ function compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings = n
         throw new Error(`No TypeScript files found in ${scriptsDir}`);
     }
 
+    // --with-tests: `<scenario>/tests/*.ts` compile beside the scripts (rootDir moves up one level, so
+    // `scripts/` and `tests/` keep their names inside dist); without the flag nothing changes.
+    const testsDir = path.join(scenarioDir, "tests");
+    const testFiles = withTests && existsSync(testsDir) ? findTsFiles(testsDir) : [];
     const outScriptsDir = path.join(distDir, "scripts");
     // `--dir` mode resolves "WebEngineTS" from a re-export of the chosen typings (the runtime import
     // is the host's import map), so a folder outside this repo compiles too. baseUrl is deprecated
@@ -234,11 +244,12 @@ function compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings = n
         "--strict",
         "--declaration", "false",
         "--sourceMap", String(sourceMaps),
-        "--outDir", outScriptsDir,
-        "--rootDir", scriptsDir,
+        "--outDir", testFiles.length > 0 ? distDir : outScriptsDir,
+        "--rootDir", testFiles.length > 0 ? scenarioDir : scriptsDir,
         "--skipLibCheck",
         ...(shimDir ? ["--ignoreDeprecations", "6.0", "--baseUrl", shimDir] : []),
         ...tsFiles,
+        ...testFiles,
     ];
 
     try {
@@ -344,8 +355,9 @@ function runKtx2Conversion(scenarioDir) {
  * @param kind "production" or "test" — decides which release folder it lands in
  * @param zipOut explicit archive path (`--dir`/`--out`); replaces the release folder choice
  * @param typings `.d.ts` that "WebEngineTS" resolves to (`--dir` mode); null = node_modules as usual
+ * @param withTests also compile `tests/*.ts` into the archive's `tests/` (`--with-tests`)
  */
-function buildScenario(scenarioDir, ktx2, kind, zipOut, typings = null, sourceMaps = false) {
+function buildScenario(scenarioDir, ktx2, kind, zipOut, typings = null, sourceMaps = false, withTests = false) {
     const scenarioName = path.basename(scenarioDir);
     const scriptsDir = path.join(scenarioDir, "scripts");
     const distDir = path.join(scenarioDir, "dist");
@@ -358,7 +370,7 @@ function buildScenario(scenarioDir, ktx2, kind, zipOut, typings = null, sourceMa
     console.log(`\n[build] ${scenarioName}`);
 
     rmSync(distDir, { recursive: true, force: true });
-    compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings, sourceMaps);
+    compileScenarioTypescript(scenarioDir, scriptsDir, distDir, typings, sourceMaps, withTests);
 
     const compiledScriptsDir = path.join(distDir, "scripts");
     const scriptEntries = findJsFiles(compiledScriptsDir)
@@ -450,7 +462,7 @@ if (options.dir) {
         throw new Error(`${options.dir} has no scripts/ folder, so it is not a scenario.`);
     }
     const typings = options.engineTypes ?? path.join(rootDir, "node_modules", "WebEngineTS", "dist", "WebEngineTS.d.ts");
-    buildScenario(options.dir, options.ktx2, "test", options.out, typings, options.sourceMaps);
+    buildScenario(options.dir, options.ktx2, "test", options.out, typings, options.sourceMaps, options.withTests);
     process.exit(0);
 }
 
@@ -509,7 +521,7 @@ for (const name of namesToBuild) {
 
 for (const name of namesToBuild) {
     const entry = scenarioMap.get(name);
-    buildScenario(entry.dir, options.ktx2, entry.kind, undefined, null, options.sourceMaps);
+    buildScenario(entry.dir, options.ktx2, entry.kind, undefined, null, options.sourceMaps, options.withTests);
 }
 
 const builtTests = namesToBuild.filter((n) => scenarioMap.get(n).kind === "test");

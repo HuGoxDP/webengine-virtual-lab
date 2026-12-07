@@ -1,7 +1,6 @@
 {
   "version": 1,
   "issues": [
-    { "symbol": "Input.getAxis", "gap": "G10", "summary": "always returns 0: Input._updateAxes has no caller", "workaround": "read Input.getKey for the axis keys" },
     { "symbol": "TypeRegistry.register", "gap": "G7", "summary": "logs a red \"already registered\" error when a different class takes an existing name, including on every script reload of a host", "workaround": "call TypeRegistry.replace for an intended swap" },
     { "symbol": "TypeRegistry", "gap": "G8", "summary": "has no unregister, so a host cannot drop the previous project's classes on a project switch", "workaround": "replace the names you reuse; leave the rest registered" },
     { "symbol": "GameObject.getComponentsInChildren", "gap": "G11", "summary": "refuses an abstract base type at compile time (the type parameter is a concrete constructor), though the runtime lookup works", "workaround": "cast the abstract class: Renderer as unknown as new () => Renderer" },

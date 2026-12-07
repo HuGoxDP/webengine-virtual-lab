@@ -1,11 +1,25 @@
 # webengine tools
 
-Twelve tools over one live browser session, served two ways with identical names, inputs and JSON:
+Thirteen core tools, plus opt-in groups, over one live browser session, served two ways with identical names, inputs and JSON:
 
 - `webengine-mcp` - a stdio MCP server, server id `webengine`.
 - `wetools <tool> '<json>'` - the same tools as a CLI for agents without MCP.
 
-Nothing here changes a scenario. The tools build, load, run and **read**: files are edited by you, with your
+The tools come in groups. `core` is always on; the others are named with `--caps a,b` (or `WETOOLS_CAPS=a,b`; the
+flag wins):
+
+| group | tools |
+|---|---|
+| `core` | `scenario_build`, `scenario_open`, `scenario_run`, `scene_tree`, `query`, `inspect`, `logs`, `screenshot`, `memory`, `visible`, `wait_frames`, `api_lookup`, `session_close` |
+| `control` | `pause`, `resume`, `step`, `input`, `click` |
+| `test` | `scenario_test` |
+| `profile` | `profile` |
+| `mutate` | `mutate` (changes the live scene; the browser host opens writes only with this group) |
+
+An unknown name stops the server (exit 2) and lists the valid groups. A tool of a group that is off answers
+`not-found` naming the flag; it is also missing from the tool list.
+
+Nothing in `core` changes a scenario. The tools build, load, run and **read**: files are edited by you, with your
 own file tools. The loop is: edit scenario files, `scenario_build` (does it compile?), `scenario_open`,
 `wait_frames`, then `query` / `scene_tree` / `inspect` / `logs` / `screenshot` / `memory`.
 
@@ -33,12 +47,22 @@ MCP client config (`.mcp.json` at the workspace root for Claude Code; `.mcp.exam
 
 Server options: `--root <dir>` (repeatable), `--timeout ms` (default 60000, limit for every wait).
 
+## Resources and prompt (MCP)
+
+The server also publishes the AI docs, read-only, so a client does not need their paths: `resources/list` gives
+`webengine://docs/scenario-guide`, `llms` (the full API), `unity-map`, `known-issues` and `tools` (this file). The engine docs
+are read from the folder of `api.json` (`WETOOLS_API_JSON`, default `../WebEngineTS/docs/ai`); an unreadable file, an unknown
+name or any other uri is an MCP error, never a crash. The prompt `write-scenario` (`prompts/get`) gives short authoring
+instructions: read the resources, then loop `scenario_build`, `scenario_run`, `scenario_test`. `wetools` has no resources.
+
 ## Where `src` may point
 
 `src` (and only `src`) names what to load: a **scenario folder** (has `scripts/`), a **`.zip`** built by
 ScenarioCreator, or an **http(s) URL** of a ZIP. Paths must resolve **inside an allowed root**: `--root`
 (repeatable), else `WETOOLS_ROOTS`, else the folder that holds this repo (the workspace). A relative `src`
-starts at the first root. Anything else - `..` escapes, absolute paths elsewhere, symlinks or junctions
+starts at the first root. The default is the *parent folder of the checkout the server runs from*: when the Agent runs
+from a git worktree (`WebEngineTS-Agent/.claude/worktrees/<name>`) that is `.../.claude/worktrees`, not the workspace, so
+pass `--root <workspace>` (or set `WETOOLS_ROOTS`) to reach sibling repos such as ScenarioCreator. Anything else - `..` escapes, absolute paths elsewhere, symlinks or junctions
 leading out, other URL schemes, files that are not `.zip` - is refused with `bad-input`. A path inside a root
 that does not exist is `not-found`.
 An http(s) URL may point at localhost and internal hosts: addresses are not filtered.
@@ -56,7 +80,7 @@ Every call answers one JSON text. Success is the tool's JSON. A failure is an MC
 | `not-found` | no such path inside a root, no such object id, a stale ref (re-run `query` / `scene_tree`), or `api.json` missing |
 | `timeout` | a load, frame wait or read exceeded its limit (`--timeout`; `n` frames get `timeout x max(1, n/60)`, at most 10x). Carries `phase` (`launch`/`load`/`first-frame`/`frames`), `framesRun`, `reason`, `hint`. `reason: "too-slow"`: the session stays open so `logs` still work. `reason: "stalled"`: the page hung for 15 s, the browser was killed, the next call answers `session-lost` |
 | `launch-failed` | no browser, engine bundle, Playwright or ScenarioCreator; the message says what to install |
-| `not-supported` | the engine build behind the session lacks a bridge feature (`query`, `ref`, `scenario`); run `npm run release:local` in WebEngineTS |
+| `not-supported` | the engine build behind the session lacks a bridge feature (`query`, `ref`, `scenario`, `time`, `input`, `click`, `visible`, `capture2`); run `npm run release:local` in WebEngineTS. Also the engine's own refusal: `step`/`click` on a running loop, `wait_frames` on a paused one |
 
 Unknown arguments are rejected (`bad-input`). A bug in the tools themselves shows as `internal` with a stack.
 A scenario that is itself broken is **data, not an error**: see `status` in `scenario_open`/`scenario_run`.
@@ -142,16 +166,26 @@ Compact by default: `stack` only on `error`/`exception`, identical consecutive e
 (case-insensitive); `includeStack: true` keeps every stack; `limit` keeps the last N after folding (`truncated` = how many were cut);
 `detail: "full"` returns every entry as logged, stacks included. `file` saves the answer (see `file`).
 
-### `screenshot {type?}`
+### `screenshot {type?, camera?, object?, width?, height?}`
 The page as an image content block (`"png"` default, or `"jpeg"`) plus `{type, mimeType, bytes}`.
+With `camera` (that camera's view), `object` (the frame cropped to that object; path or ref) or a size, the engine renders
+a small picture fitted into `width` x `height` (each 1-2048, default 512; `bad-input` above 2048, before the browser is
+touched) and the answer also has `width`, `height`. An unknown object or camera is `not-found`.
 `wetools` saves it under `--out` (default `./out`) and prints the path on stderr (in `batch`, in `images`).
 
 ### `memory {}`
 The engine memory report (objects, textures, geometry, renderer counters, texture formats).
 
-### `wait_frames {n | frames}`
+### `visible {camera?, limit?, format?}`
+Objects with a renderer that a camera (default: main) sees, nearest first: `{count, truncated?, hits:[{ref, path, rect:{x,y,w,h}, depth}]}`
+with canvas-pixel boxes; `limit` 1-1000 (default 100). `format: "text"` gives `- path [ref=n3] x,y wxh depth=d` per object.
+Refs can go to `inspect`, `click` and `screenshot {object}`.
+
+### `wait_frames {n | frames, pause?, timeScale?}`
 Lets `n` (1-600) engine frames pass; `frames` is an alias (the name `scenario_run` uses), exactly one of the two,
-both together is `bad-input`. Returns `{waited:n}`. Call it after `scenario_open` (so `update` has
+both together is `bad-input`. Returns `{waited:n}`. `timeScale` (>= 0) sets `Time.timeScale` before the wait and is echoed;
+`pause: true` pauses the loop after the wait (`paused: true` in the answer), `pause: false` resumes a paused loop first.
+A paused loop never advances, so a plain wait on it is `not-supported` at once instead of a timeout: use `step`, or `pause: false`. Call it after `scenario_open` (so `update` has
 run) and between a change and the next read. Software rendering is slow on heavy scenes; keep `n` small.
 
 ### `api_lookup {query, limit?}`
@@ -168,6 +202,86 @@ Each hit is `{name, kind, path, signature, summary, inheritedBy?, knownIssue?, f
   (`{"version":1,"issues":[{"symbol":"Input.getAxis","gap":"G10","summary":"...","workaround":"..."}]}`, `symbol` as
   `Class.member` or `Class`). A missing file means none; a malformed one is ignored with one warning on stderr.
   Symbols in it that `api.json` lacks come back as `staleKnownIssues`.
+
+## Control group (`--caps control`)
+
+Deterministic driving: pause the loop, run exact frames, inject input, click UI. The loop is paused per session;
+`scenario_open` starts running again. Each tool needs the engine feature in brackets (else `not-supported`).
+
+### `pause {}` / `resume {}` [time]
+`pause` stops the wall-clock loop, `resume` restarts it; both are idempotent and answer `{paused, frame}`.
+
+### `step {n | frames, dt?}` [time]
+While paused, runs `n` (0-10000) whole frames of `dt` seconds (default the fixed timestep, at most the engine's maximum delta;
+`bad-input` outside), rendering each. Answers `{frame, ran, error?}`: a frame that threw ends the batch and is reported in `error`
+`{frame, message, stack?}`, not as a tool error. On a running loop: `not-supported` (call `pause` first).
+
+### `input {events}` [input]
+Queues 1-1000 events applied at the start of the next frame, also under `pause` + `step`; answers `{queued}`. Events:
+`{type:"keydown"|"keyup", key}` (a `KeyCode` value: `"Space"`, `"KeyW"`), `{type:"pointermove"|"pointerdown"|"pointerup", x, y, button?}`
+(canvas pixels, button 0-2), `{type:"wheel", dy}` (notches, up positive). One bad event refuses the whole batch (`bad-input`).
+A button that was clicked stays selected, so a later Space also submits it.
+
+### `click {id}` [click]
+Clicks a UI element by path or ref through the real event system: pointer to its centre, down, one frame, up, one frame. Needs a paused loop
+(`not-supported` otherwise). Answers `{clicked, reason?, at}`; a refusal (`reason`: `inactive`, `not-interactable`, `covered`, `not-ui`) is data
+with `clicked: false`. Example: pause, `click {"id":"HUD/Panel/Grow Button"}`, `step {"n":1}`, then `inspect` the label.
+
+Bridge failure codes become tool codes: `bad-args` and `capped` are `bad-input`; `not-supported`, `not-found` stay; `no-app` and `no-frame`
+are `no-session`.
+
+## Test group (`--caps test`)
+
+### `scenario_test {src, name?, maxFrames?, format?}` [test]
+Runs the scenario's own tests: `tests/*.ts` files next to `scripts/` that call `ScenarioTest.define(name, async t => ...)`
+(`t.frames`, `t.press`, `t.click`, `t.find`, `t.expect(...).toBe | toBeCloseTo | toBeTruthy`; see
+`WebEngineTS/docs/ai/scenario-guide.md`, "Tests for a scenario"). A folder is packed with its `tests/`
+(`build-package.mjs --with-tests --source-maps`); a ZIP or URL runs the tests it carries. The scenario is opened (replacing any open
+session, `scenario_open` rules for load failures), then each test, or only `name`, runs in order on the paused loop; the loop's
+earlier state is restored. All tests share one loaded scenario, so a test sees what earlier ones left: write them order-independent.
+
+```
+{ "status": "pass" | "fail", "passed": 2, "failed": 1,
+  "tests": [ { "name": "...", "status": "pass" | "fail" | "error" | "timeout", "frames": 3, "ms": 4.2,
+               "failure": { "message": "expected 2 to be 3", "expected": 3, "actual": 2,
+                            "source": { "file": "tests/Wrong.ts", "line": 7, "col": 21 } } } ] }
+```
+
+- `fail` is a missed expectation, `error` a throw, `timeout` more than `maxFrames` frames (default 3600, at most 10000) or 30 s. A
+  timeout ends that test only: the next one runs and the session stays usable.
+- `failure.source` is the `tests/<File>.ts` line of the failed expectation (the first stack frame that maps back through the
+  source map); `expected` / `actual` longer than 500 characters are cut. The stack is not returned.
+- `format: "text"` gives one line per test: `fail    name (1 frames, 0.5 ms) tests/Wrong.ts:7:21 - message; expected 3, got 2`.
+- No `tests/`: `{status:"pass", passed:0, failed:0, tests:[], hint}`. A test file that does not compile: `{status:"build-failed",
+  message, diagnostics}` with `tests/<File>.ts` locations; `scenario_open` and `scenario_build` never pack `tests/`, so they are unaffected.
+- A `name` that is not a test: `not-found` listing the tests. A ScenarioCreator without `--with-tests`: `launch-failed`.
+
+## Profile group (`--caps profile`)
+
+### `profile {frames}` [profile]
+Measures the open scenario for `frames` frames (1-600) and answers a few hundred bytes (Kepler, 60 frames: under 4 KB, pinned by a test):
+`{frames, frameMs:{mean,p95}, phases:{fixedUpdate,update,lateUpdate,render}, top:[{name,ms,calls}], drawCalls, triangles, heapMb}`.
+Milliseconds are means per frame (`phases`) or totals over the run (`top`: the costliest script callbacks, as `Class.update`, and
+`Profiler.sample` regions). The loop is paused for the run and put back as found. `no-session` before `scenario_open`.
+
+## Mutate group (`--caps mutate`)
+
+Changes the live scene. **Off by default**: without the group the tool is missing from the list and a call answers `not-found`
+naming `--caps mutate`, and the browser host never opens writes (the engine refuses `set` and the others with `locked`). Each call
+needs the bridge feature `write`.
+
+### `mutate {op, ...}` [write]
+| `op` | fields | does | answers |
+|---|---|---|---|
+| `set` | `path`, `value` | writes one field; `path` is `<object path or ref>/<Component>.<field>[.sub]`, `value` the serialized form | `{diff:{path,before,after}}` |
+| `call` | `id`, `component`, `method`, `args?` | calls a public method declared on a script of the scenario (not an engine component, not `_`-prefixed) | `{returned}` |
+| `add` | `id`, `type` | adds a registered component | `{diff:{path,before:null,after}}` |
+| `remove` | `id`, `type` | removes the first (or `Type[k]`) component of that type | `{diff:{path,before,after:null}}` |
+
+`before` is the field as serialized, so writing it back undoes a `set`. Fields an op does not use, or a missing one, are
+`bad-input` before any browser work; an unknown object, component or field is `not-found`. Example, on Kepler: `{"op":"set",
+"path":"UI Canvas/Slider <speed slider>/Slider.value","value":0.9}`, then `inspect {"id":"@scenario"}` shows `_speedFactor: 0.9`
+(the slider's handler ran). A ref in `id` or `path` must come from this session's `scene_tree`, `query` or `visible`.
 
 ### `session_close {}`
 Closes the browser and frees its files. Returns `{closed:true}` (`false` after a lost session);
@@ -192,6 +306,16 @@ printf '%s\n' '{"tool":"scenario_open","args":{"src":"Scenarios/Kepler"}}' \
               '{"tool":"scene_tree","args":{"limit":5}}' \
               '{"tool":"session_close","args":{}}' | wetools batch --root ../ScenarioCreator
 ```
+
+A scenario folder outside the Agent repo: `scenario_open` and `scenario_test` take it as `src`, and `--root` must
+cover it. A relative `src` starts at the first `--root` (default: the folder that holds this repo), not at the current folder.
+
+```
+node bin/wetools.mjs --caps test scenario_test '{"src":"my/scenario"}' --root ..
+node bin/wetools.mjs scenario_open '{"src":"my/scenario"}' --root ..
+```
+
+(With `--root ..`, `my/scenario` is `../my/scenario`. `--caps test` turns on `scenario_test`.)
 
 Each output line is `{"tool", "isError", "result", "images"?}`. `scenario_build`, `scenario_run` and
 `api_lookup` do not need a session and work as single calls.

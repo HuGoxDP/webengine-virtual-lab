@@ -2866,7 +2866,8 @@ export class SceneSerializer {
      * past it produces a component whose visible state and real state disagree.
      * Only plain data fields are written in place.
      */
-    private static _assign(comp: object, field: string, value: unknown): void {
+    /** @internal Also used by {@link FieldWriter}. */
+    public static _assign(comp: object, field: string, value: unknown): void {
         if (SceneSerializer._hasSetter(comp, field)) {
             (comp as any)[field] = value;
             return;

@@ -41,6 +41,12 @@ export function hitsText(hits, { truncated, limitCapped }) {
     return [...rows, `# ${hits.length} hits${truncated ? " (more exist: raise limit or narrow the query)" : ""}${limitCapped ? " (limit capped because of fields)" : ""}`].join("\n");
 }
 
+/** One line per visible object: `- path [ref=n3] x,y wxh depth=d`. */
+export function visibleText(hits, { truncated }) {
+    const rows = hits.map(({ path, ref, rect: r, depth }) => `- ${oneLine(path)} [ref=${ref}] ${r.x},${r.y} ${r.w}x${r.h} depth=${depth}`);
+    return [...rows, `# ${hits.length} visible${truncated ? " (more exist: raise limit)" : ""}`].join("\n");
+}
+
 /** `get` value reduced to the requested top-level or dotted keys; a missing key is omitted. */
 export function pickFields(value, fields) {
     const out = {};

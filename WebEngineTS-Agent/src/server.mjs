@@ -3,14 +3,14 @@ import http from "node:http";
 import { readFileSync } from "node:fs";
 import { hostHtml } from "./host.mjs";
 
-/** @param {{ engineFile: string }} options */
-export async function startServer({ engineFile }) {
+/** @param {{ engineFile: string, write?: boolean }} options */
+export async function startServer({ engineFile, write = false }) {
     const engine = readFileSync(engineFile);
     let zip = Buffer.alloc(0);
     let port = 0;
 
     const routes = {
-        "/": () => ["text/html; charset=utf-8", Buffer.from(hostHtml())],
+        "/": () => ["text/html; charset=utf-8", Buffer.from(hostHtml({ write }))],
         "/engine.js": () => ["text/javascript", engine],
         "/scenario.zip": () => ["application/zip", zip],
     };

@@ -32,13 +32,13 @@ cd WebEngineTSEditor/app && npm ci && npm run build
 
 | Проєкт | Команда | Результат на момент передачі |
 |---|---|---|
-| WebEngineTS | `npm test` (також `npm run typecheck`) | 3149 пройшло |
-| ScenarioCreator | `npm test` | 34/34 |
+| WebEngineTS | `npm test` (також `npm run typecheck`) | 3358 пройшло |
+| ScenarioCreator | `npm test` | 46/46 |
 | virtual-lab/backend | `npm run test:unit` | 368/368 |
 | virtual-lab/frontend | `npx ng test --no-watch` | 770/770 |
 | virtual-lab (скрипти) | `npm run test:scripts` | 488 пройшло, 1 пропущено |
 | WebEngineTSEditor/app | `npm run build` | збирається |
-| WebEngineTS-Agent | `WETOOLS_BROWSER=0 npm test` (без браузера) | 244 пройшло, 1 пропущено |
+| WebEngineTS-Agent | `WETOOLS_BROWSER=0 npm test` (без браузера) | 323 пройшло, 1 пропущено |
 | Чистий клон, Docker | `cd virtual-lab && npm run selfhost-check -- --lock <dir> --editor` | 13/13: збирання, health, редактор, бекап, відновлення, e2e smoke 7/7 |
 
 Не запускалися під час передачі: повний e2e-набір Playwright (`virtual-lab/e2e`)
