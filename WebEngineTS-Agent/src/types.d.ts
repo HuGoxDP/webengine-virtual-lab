@@ -30,6 +30,8 @@ export type Report = {
     build: IEngineBuildInfo;
     timings: { launchMs: number; loadMs: number; firstFrameMs: number };
     logs: LogEntry[];
+    logsTruncated?: number;
+    treeTruncated?: number;
     errors: LogEntry[];
     tree: TreeNode[];
     memory: MemoryReport;

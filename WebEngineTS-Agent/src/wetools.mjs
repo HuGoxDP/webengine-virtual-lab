@@ -13,9 +13,10 @@ Prints the tool's JSON (exit 0), or {"code","message"} (exit 1). Images are save
 Each wetools call is its own process, so a session tool such as scene_tree needs \`batch\`, which keeps one
 session across all lines of stdin. Tools and arguments: docs/tools.md.
 ${COMMON_USAGE}
+  --full          scenario_run: full report instead of compact (same as {"detail":"full"})
   --out dir       where screenshots are written`;
 
-const OPTIONS = { ...COMMON_OPTIONS, out: { type: "string" }, list: { type: "boolean" }, help: { type: "boolean" } };
+const OPTIONS = { ...COMMON_OPTIONS, out: { type: "string" }, list: { type: "boolean" }, full: { type: "boolean" }, help: { type: "boolean" } };
 const EXT = { "image/png": "png", "image/jpeg": "jpg" };
 const failure = (code, message) => ({ isError: true, content: [{ type: "text", text: JSON.stringify({ code, message }, null, 2) }] });
 
@@ -81,6 +82,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
         }
         const [name, raw = ""] = positionals;
         const { args, error } = parseArguments(raw === "-" ? await readAll(stdin) : raw);
+        if (values.full && name === "scenario_run" && !error) args.detail = "full";
         const result = error ?? await toolbox.call(name, args);
         stdout.write(`${resultText(result)}\n`);
         for (const file of saveImages(name, result)) stderr.write(`wetools: saved ${file}\n`);

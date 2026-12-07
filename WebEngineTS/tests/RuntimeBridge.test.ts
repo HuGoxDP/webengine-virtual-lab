@@ -3,7 +3,7 @@ import JSZip from "jszip";
 import { RuntimeBridge, type WebEngineBridgeV1 } from "../src/engine/core/diagnostics/RuntimeBridge";
 import { MemoryProfiler } from "../src/engine/core/diagnostics/MemoryProfiler";
 import { HostLock } from "../src/engine/core/diagnostics/HostLock";
-import { Debug } from "../src/engine/core/diagnostics/Debug";
+import { Debug, _resetCapture } from "../src/engine/core/diagnostics/Debug";
 import { Scenario } from "../src/engine/core/scenario/Scenario";
 import { ScenarioBehaviour } from "../src/engine/core/scenario/ScenarioBehaviour";
 import { GameObject } from "../src/engine/core/GameObject";
@@ -43,8 +43,7 @@ function clear(): void {
 
 beforeEach(() => {
     HostLock._resetForTests();
-    Debug.capture._reset();
-    delete g.__webengine_bridge__;
+    _resetCapture();
     g.__webengine_application__ = { captureFrame: vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" })) };
     clear();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -53,23 +52,38 @@ beforeEach(() => {
 
 afterEach(() => {
     clear();
-    delete g.__webengine_bridge__;
     g.__webengine_application__ = null;
     HostLock._resetForTests();
-    Debug.capture._reset();
+    _resetCapture();
     vi.restoreAllMocks();
 });
 
 describe("enable and the host lock", () => {
-    test("DW-2.1: undefined until the host enables it; then version 1", () => {
-        expect(g.__webengine_bridge__).toBeUndefined();
+    test("DW-2.1: the host enables it; then version 1", () => {
         expect(bridge().version).toBe(1);
+    });
+
+    test("once published the global cannot be assigned, deleted or redefined", () => {
+        const b = bridge();
+        const d = Object.getOwnPropertyDescriptor(globalThis, "__webengine_bridge__")!;
+        expect(d.configurable).toBe(false);
+        expect(d.writable).toBe(false);
+        expect(Object.isFrozen(b)).toBe(true);
+        expect(() => { "use strict"; g.__webengine_bridge__ = {}; }).toThrow();
+        expect(() => { "use strict"; delete g.__webengine_bridge__; }).toThrow();
+        expect(() => Object.defineProperty(globalThis, "__webengine_bridge__", { value: {} })).toThrow();
+        expect(g.__webengine_bridge__).toBe(b);
+        expect(RuntimeBridge.enable()).toBe(true);
+        expect(g.__webengine_bridge__).toBe(b);
+    });
+
+    test("Debug.capture has no _reset on the scenario-reachable object", () => {
+        expect((Debug.capture as unknown as Record<string, unknown>)._reset).toBeUndefined();
     });
 
     test("enable refuses with a warning once the lock is frozen", () => {
         RuntimeBridge.lockHost();
         expect(RuntimeBridge.enable()).toBe(false);
-        expect(g.__webengine_bridge__).toBeUndefined();
         expect(console.warn).toHaveBeenCalled();
     });
 
@@ -100,6 +114,7 @@ describe("DW-2.2: a scenario cannot open the lock", () => {
     }
 
     test("enable(), allowHost() and capture.start() from a scenario script are refused; the global stays undefined", async () => {
+        const before = g.__webengine_bridge__;
         g.__bridgeEngine = { ScenarioBehaviour, RuntimeBridge, Debug };
         const scenario = await loaded(
             `const { ScenarioBehaviour, RuntimeBridge, Debug } = globalThis.__bridgeEngine;\n` +
@@ -110,7 +125,7 @@ describe("DW-2.2: a scenario cannot open the lock", () => {
         await scenario.run();
 
         expect(g.__bridgeResult).toEqual([false, false]);
-        expect(g.__webengine_bridge__).toBeUndefined();
+        expect(g.__webengine_bridge__).toBe(before);
         expect(HostLock.isOpen).toBe(false);
         console.warn("after");
         expect(Debug.capture.read().entries).toEqual([]);
@@ -239,5 +254,14 @@ describe("capture", () => {
         vi.spyOn(Time, "frameCount", "get").mockReturnValue(5);
         g.__webengine_application__.captureFrame = vi.fn(async () => { throw new Error("context lost"); });
         expect(await bridge().capture()).toMatchObject({ ok: false, code: "error", message: expect.stringContaining("context lost") });
+    });
+});
+
+describe("scenario script source URL", () => {
+    test("generated source ends with a sanitized sourceURL line", () => {
+        const out = (Scenario as unknown as { _withSourceUrl(c: string, p: string): string })
+            ._withSourceUrl("export {};", "scripts/a b\nc.js");
+        expect(out.endsWith("\n//# sourceURL=scripts/a%20bc.js")).toBe(true);
+        expect(out.split("\n").length).toBe(2);
     });
 });

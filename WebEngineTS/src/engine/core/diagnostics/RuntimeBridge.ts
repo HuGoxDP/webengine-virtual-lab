@@ -205,7 +205,7 @@ const _bridge: WebEngineBridgeV1 = Object.freeze({
  */
 export class RuntimeBridge {
     /**
-     * Opens the lock and publishes `globalThis.__webengine_bridge__`. Call it before the scenario loads.
+     * Opens the lock and publishes `globalThis.__webengine_bridge__` once (non-writable, non-configurable; it reads the current app, so it survives dispose/reload). Call it before the scenario loads.
      * Returns false, with a warning, once scenario code is running.
      */
     public static enable(): boolean {
@@ -214,7 +214,7 @@ export class RuntimeBridge {
             return false;
         }
         if (!(_GLOBAL in globalThis)) {
-            Object.defineProperty(globalThis, _GLOBAL, { value: _bridge, writable: false, configurable: true, enumerable: false });
+            Object.defineProperty(globalThis, _GLOBAL, { value: _bridge, writable: false, configurable: false, enumerable: false });
         }
         return true;
     }

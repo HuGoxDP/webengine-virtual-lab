@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { parseCli, main } from "../src/cli.mjs";
 import { candidateDirs, loadPlaywright } from "../src/playwright.mjs";
-import { buildReport, errorEntry, exitCodeFor, failureBody } from "../src/report.mjs";
+import { buildReport, compactLogs, compactTree, errorEntry, exitCodeFor, failureBody } from "../src/report.mjs";
 import { startServer } from "../src/server.mjs";
 import { AgentError, asAgentError, readSource } from "../src/source.mjs";
 import { FIXTURES, captureIo, tempDir, writeFixture } from "./helpers.mjs";
@@ -79,7 +79,7 @@ describe("report", () => {
 
 describe("cli arguments", () => {
     test("defaults and a full flag set", () => {
-        assert.deepEqual(parseCli(["k"]), { src: "k", frames: 60, shots: [], json: undefined, timeoutMs: 60000, gpu: false });
+        assert.deepEqual(parseCli(["k"]), { src: "k", frames: 60, shots: [], json: undefined, timeoutMs: 60000, gpu: false, detail: "compact" });
         const full = parseCli(["k", "--frames", "120", "--shots", "119,0,0", "--json", "r.json", "--timeout", "5000", "--gpu"]);
         assert.deepEqual([full.frames, full.shots, full.json, full.timeoutMs, full.gpu], [120, [0, 119], "r.json", 5000, true]);
     });
@@ -302,5 +302,35 @@ describe("timeouts that Playwright raises", () => {
         const r = await runWith(["k", "--frames", "3", "--shots", "0,2"], async () => fakeSession());
         assert.equal(r.code, 0, r.err);
         assert.equal(r.report.shots.length, 2);
+    });
+});
+
+describe("compact report", () => {
+    const node = (name, children = []) => ({ id: name, name, children });
+    test("compactLogs drops stacks except errors, folds duplicates, caps entries", () => {
+        const logs = [entry("log", "a", { stack: "s" }), entry("log", "a", { stack: "s" }), entry("error", "e", { stack: "es" }), entry("warn", "w", { stack: "s" })];
+        const { entries, truncated } = compactLogs(logs, 2);
+        assert.equal(truncated, 1);
+        assert.deepEqual(entries.map(e => e.message), ["e", "w"]);
+        assert.equal(entries[0].stack, "es");
+        assert.equal("stack" in entries[1], false);
+        assert.equal(compactLogs(logs).entries[0].count, 2);
+    });
+    test("compactTree cuts depth and width and counts what it dropped", () => {
+        const tree = [node("r", [node("a", [node("deep")]), node("b"), node("c")])];
+        const out = compactTree(tree, 2, 2);
+        assert.equal(out[0].children.length, 2);
+        assert.equal(out[0].truncatedChildren, 1);
+        assert.equal(out[0].children[0].truncatedChildren, 1);
+        assert.equal("children" in out[0].children[0], false);
+    });
+    test("buildReport is compact by default and exact with detail full", () => {
+        const logs = [entry("log", "a", { stack: "s" }), entry("log", "a", { stack: "s" })];
+        assert.equal(buildReport({ logs }).logs.length, 1);
+        assert.deepEqual(buildReport({ logs, detail: "full" }).logs, logs);
+    });
+    test("--full parses to detail full", () => {
+        assert.equal(parseCli(["x"]).detail, "compact");
+        assert.equal(parseCli(["x", "--full"]).detail, "full");
     });
 });

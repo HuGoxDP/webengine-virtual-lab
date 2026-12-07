@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from "vitest";
-import { Debug } from "../src/engine/core/diagnostics/Debug";
+import { Debug, _resetCapture } from "../src/engine/core/diagnostics/Debug";
 import { HostLock } from "../src/engine/core/diagnostics/HostLock";
 import { GraphicsAPI } from "../src/engine/core/rendering/RenderBackend";
 import type { RenderBackend, RenderBackendOptions, RenderBackendStats } from "../src/engine/core/rendering/RenderBackend";
@@ -18,7 +18,7 @@ function fire(type: "error" | "unhandledrejection", props: Record<string, unknow
 
 beforeEach(() => {
     HostLock._resetForTests();
-    Debug.capture._reset();
+    _resetCapture();
     target = new EventTarget();
     saved = { add: g.addEventListener, remove: g.removeEventListener };
     g.addEventListener = target.addEventListener.bind(target);
@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    Debug.capture._reset();
+    _resetCapture();
     HostLock._resetForTests();
     g.addEventListener = saved.add;
     g.removeEventListener = saved.remove;

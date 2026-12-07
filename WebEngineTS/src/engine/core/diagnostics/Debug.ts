@@ -60,6 +60,9 @@ function _topFrameUrl(stack: string | undefined): string | undefined {
     return m?.[1];
 }
 
+/** Stops capture and clears the ring and counters. Engine/tests only; not exported from the package index. @internal */
+export let _resetCapture: () => void = () => undefined;
+
 class _Capture {
     private _entries: LogEntry[] = [];
     private _capacity = _DEFAULT_CAPACITY;
@@ -104,11 +107,13 @@ class _Capture {
         return { entries, nextSeq: this._seq, dropped: Math.max(0, firstKept - 1 - since) };
     }
 
-    /** Stops capture and clears the ring and counters. Called by `Application.dispose()`. @internal */
-    public _reset(): void {
-        this.stop();
-        this._entries = [];
-        this._seq = 0;
+    constructor() {
+        // Reset lives in module scope, not on the object a scenario can reach.
+        _resetCapture = () => {
+            this.stop();
+            this._entries = [];
+            this._seq = 0;
+        };
     }
 
     private _push(level: LogEntry["level"], message: string, stack?: string, scriptUrl?: string): void {

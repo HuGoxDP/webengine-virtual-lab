@@ -18,6 +18,12 @@ the benchmark suite reads this file to decide whether it has to re-measure.
 
 ---
 
+### Fixed
+
+- **Security: `__webengine_bridge__` can no longer be shadowed, deleted or redefined by scenario code** (non-configurable once published), and `Debug.capture._reset()` is no longer on the object a scenario can reach. Scenario scripts now carry a `//# sourceURL` with their ZIP path, so `Debug` stacks and `RuntimeBridge.logs` name the file instead of a `blob:` URL. Bridge v1 surface unchanged.
+
+---
+
 ### Added
 
 - **`Debug` and host-only log capture.** `Debug.log/warn/error/assert` are plain `console`; `Debug.capture` (`allowHost`, `start`, `stop`, `read(sinceSeq)`) keeps a ring of what a scenario prints or throws, tagged with frame, time and level. It is off by default and refused until the host opens the host lock before the scenario loads; `Scenario.run()` freezes the lock before importing any scenario script, so scenario code can never turn capture on.

@@ -76,12 +76,17 @@ Returns `{status:"open", name, source, scripts, loadMs, timings}`, or
 `{status:"load-failed", code:"load-error"|"no-manifest", message, stack?}` when the scenario threw while
 loading (the session stays open: read `logs`). A load that never finishes is the `timeout` error.
 
-### `scenario_run {src, frames?, shots?}`
+### `scenario_run {src, frames?, shots?, detail?}`
 One-shot: open, run `frames` (1-1000, default 60) frames, return the report; the session stays open afterwards.
 `shots` are frame indexes (0 = first frame, below `frames`, at most 8); each also comes back as an image.
 Report: `{tool, version, status:"ok"|"error"|"timeout", build, timings, logs, errors, tree, memory, shots}`.
 `status` is `error` if the scenario threw or logged any `error`/`exception` (see `errors`), `timeout` if it
 never loaded or rendered. **A scenario is clean when `status` is `ok`.** `shots` lists temporary PNG paths.
+`detail` is `"compact"` (default) or `"full"`. Compact keeps `stack` only on `error`/`exception` logs, folds
+consecutive identical logs into one entry with `count`, keeps the last 200 logs (`logsTruncated` = how many
+older ones were dropped), and cuts `tree` at 2 levels, 8 children per node and 50 roots; `path` is omitted when it equals `id` (extra roots: `treeTruncated`; a cut node has
+`truncatedChildren`; read the rest with `scene_tree` / `inspect`). `full` returns everything. The report
+`version` stays 1: the shape is the same, the compact fields are additive.
 
 ### `scene_tree {depth?, limit?, cursor?}`
 Flat rows in pre-order: `{total, offset, count, nextCursor?, truncated?, rows:[{id, depth, name, active, components, children, truncated?, error?}]}`.
@@ -93,7 +98,7 @@ node limit. The scene is re-read on every page, so it can shift between pages wh
 ### `inspect {id}`
 The object's serialized form: name, active state, transform, components and their fields. Unknown id: `not-found`.
 
-### `logs {sinceSeq?}`
+### `logs {sinceSeq?, limit?}`
 `{entries:[{seq, frame, time, level, message, stack?}], nextSeq, dropped}`: console output and uncaught errors
 the scenario produced (`Debug.log/warn/error`, `console.*`). Pass the last `nextSeq` as `sinceSeq` to read only
 new entries. `dropped` counts entries that fell out of the ring buffer.

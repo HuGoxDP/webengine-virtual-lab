@@ -12,10 +12,10 @@ const bridgeValue = async (session, method, ...args) => {
 /**
  * @param {import("./types").Session} session
  * @param {import("./types").R<unknown>} load  the result of `session.load`
- * @param {{ frames: number, shots: number[], shotsDir: string }} opts  `shots` are sorted frame indexes below `frames`
+ * @param {{ frames: number, shots: number[], shotsDir: string, detail?: "full"|"compact" }} opts  `shots` are sorted frame indexes below `frames`
  * @returns {Promise<import("./types").Report>}
  */
-export async function collectReport(session, load, { frames, shots: shotIndexes, shotsDir }) {
+export async function collectReport(session, load, { frames, shots: shotIndexes, shotsDir, detail }) {
     let timedOut = false;
     const shots = [];
     if (load.ok) {
@@ -38,5 +38,5 @@ export async function collectReport(session, load, { frames, shots: shotIndexes,
     }
     // In parallel: on a stuck page each read waits out its (short) limit, not one after another.
     const [logs, build, tree, memory] = await Promise.all(["logs", "build", "tree", "memory"].map(m => bridgeValue(session, m)));
-    return buildReport({ load, timedOut, shots, logs: logs?.entries ?? [], build, timings: { ...session.timings }, tree, memory });
+    return buildReport({ load, timedOut, shots, logs: logs?.entries ?? [], build, timings: { ...session.timings }, tree, memory, detail });
 }

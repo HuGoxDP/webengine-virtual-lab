@@ -28,12 +28,13 @@ Playwright. Playwright береться з `virtual-lab/e2e` (як і в скр�
 ## scenario-run
 
 ```
-node bin/scenario-run.mjs <тека|zip|url> [--frames N] [--shots 0,119] [--json r.json] [--timeout ms] [--gpu]
+node bin/scenario-run.mjs <тека|zip|url> [--frames N] [--shots 0,119] [--json r.json] [--timeout ms] [--gpu] [--full]
 ```
 
 | Прапорець | Значення |
 |---|---|
 | `--frames N` | скільки кадрів рушія виконати після першого (типово 60) |
+| `--full` | повний звіт (стеки всіх логів, усе дерево); типово — стислий |
 | `--shots i,j` | індекси кадрів (0 — перший, менше за N); зберігаються як `shot-<i>.png` поруч із `--json` або в `./out` |
 | `--json файл` | записати звіт у файл; без нього звіт друкується |
 | `--timeout ms` | ліміт кожного очікування: завантаження, перший кадр, кадри (типово 60000) |

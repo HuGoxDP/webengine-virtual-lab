@@ -3,7 +3,7 @@
 import type * as THREE from "three";
 import { SceneManager } from "./SceneManager.ts";
 import { Time } from "./Time.ts";
-import { Debug } from "./diagnostics/Debug.ts";
+import { _resetCapture } from "./diagnostics/Debug.ts";
 import { EngineObject } from "./EngineObject.ts";
 import { TextureRelease } from "./graphics/TextureRelease.ts";
 import { EngineSettings } from "./EngineSettings.ts";
@@ -757,7 +757,7 @@ export class Application {
         Time._reset();
 
         // Log capture belongs to the host session that ends here.
-        Debug.capture._reset();
+        _resetCapture();
 
         // Physics is static state as well: the collider registrations, the
         // active collision pairs and the cannon world itself (gravity, default

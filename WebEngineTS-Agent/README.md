@@ -27,7 +27,7 @@ Playwright or a browser a tool answers `launch-failed` and says what to install.
 ## scenario-run
 
 ```
-node bin/scenario-run.mjs <folder|zip|url> [--frames N] [--shots 0,119] [--json r.json] [--timeout ms] [--gpu]
+node bin/scenario-run.mjs <folder|zip|url> [--frames N] [--shots 0,119] [--json r.json] [--timeout ms] [--gpu] [--full]
 ```
 
 | Flag | Meaning |
@@ -36,10 +36,13 @@ node bin/scenario-run.mjs <folder|zip|url> [--frames N] [--shots 0,119] [--json 
 | `--shots i,j` | frame indexes (0 = first frame, below N) saved as `shot-<i>.png` next to `--json`, or in `./out` |
 | `--json file` | write the report there; without it the report is printed |
 | `--timeout ms` | limit for each wait: load, first frame, frames (default 60000) |
+| `--full` | full report: every log stack, all logs, the whole scene tree (default: compact, see `docs/tools.md`) |
 | `--gpu` | headed Edge on the real GPU instead of headless software rendering |
 
 Exit codes: `0` clean, `1` the scenario errored or timed out, `2` tool, launch or path failure
 (the body is then only `{tool, version, status, errors}`).
+
+The report is compact by default (stacks only on errors, duplicate logs folded with `count`, last 200 logs, tree cut at 2 levels with `truncatedChildren`); `--full` (MCP `detail: "full"`) restores everything.
 
 The report (`src/types.d.ts`): `status` (`ok` / `error` / `timeout`), `build` (engine stamp),
 `timings`, `logs`, `errors` (the `error` and `exception` logs, plus a load error with the stack of

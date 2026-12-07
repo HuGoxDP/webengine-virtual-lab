@@ -131,7 +131,7 @@ describe("DW-2.1 through the pre-linker blob path", () => {
             create.mockRestore();
             vi.unstubAllGlobals();
         }
-        return blobs;
+        return blobs.map(b => b.replace(/\n\/\/# sourceURL=.*$/, ""));
     }
 
     const files = {

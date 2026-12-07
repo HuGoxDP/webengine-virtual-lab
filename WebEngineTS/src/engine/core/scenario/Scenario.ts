@@ -972,10 +972,16 @@ export class Scenario extends EngineObject {
         const rewritten = Scenario._rewriteEngineImports(relinked, Scenario._engineModuleUrl);
 
         // Create Blob URL
-        const blob = new Blob([rewritten], { type: "application/javascript" });
+        const blob = new Blob([Scenario._withSourceUrl(rewritten, zipPath)], { type: "application/javascript" });
         const blobUrl = URL.createObjectURL(blob);
         this._scriptBlobUrls.push(blobUrl);
         resolved.set(zipPath, blobUrl);
+    }
+
+    /** Appends a `//# sourceURL` line so stacks name the scenario file, not a `blob:` URL. @internal */
+    public static _withSourceUrl(code: string, zipPath: string): string {
+        const name = encodeURI(zipPath.replace(/[\r\n]/g, ""));
+        return `${code}\n//# sourceURL=${name}`;
     }
 
     /**

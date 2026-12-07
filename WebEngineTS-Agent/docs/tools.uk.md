@@ -77,11 +77,14 @@ junction назовні, інші схеми URL, файли не `.zip` — в�
 завантаження (сесія лишається відкритою: читайте `logs`). Завантаження, що ніколи не завершується, — це
 помилка `timeout`.
 
-### `scenario_run {src, frames?, shots?}`
+### `scenario_run {src, frames?, shots?, detail?}`
 Одноразово: відкриває, виконує `frames` кадрів (1-1000, типово 60), повертає звіт; сесія після цього лишається
 відкритою. `shots` — індекси кадрів (0 — перший, менше за `frames`, не більше 8); кожен повертається і як
 зображення.
 Звіт: `{tool, version, status:"ok"|"error"|"timeout", build, timings, logs, errors, tree, memory, shots}`.
+Типовий `detail: "compact"` скорочує звіт (Kepler, 30 кадрів: 80 КБ → 9 КБ): стек лише в `error`/`exception`,
+однакові записи підряд згорнуті з `count`, останні 200 записів (`logsTruncated`), дерево — 2 рівні, до 8 дітей
+(`truncatedChildren`). `detail: "full"` повертає повний звіт; `errors` не скорочується ніколи.
 `status` дорівнює `error`, якщо сценарій кинув виняток або записав будь-який `error`/`exception` (див.
 `errors`), і `timeout`, якщо він так і не завантажився чи не намалював кадр. **Сценарій чистий, коли `status`
 дорівнює `ok`.** `shots` містить шляхи до тимчасових PNG.
@@ -97,7 +100,7 @@ junction назовні, інші схеми URL, файли не `.zip` — в�
 Серіалізований вигляд об'єкта: ім'я, стан активності, transform, компоненти та їхні поля. Невідомий id —
 `not-found`.
 
-### `logs {sinceSeq?}`
+### `logs {sinceSeq?, limit?}`
 `{entries:[{seq, frame, time, level, message, stack?}], nextSeq, dropped}`: вивід консолі та необроблені
 винятки, які видав сценарій (`Debug.log/warn/error`, `console.*`). Передайте останній `nextSeq` як `sinceSeq`,
 щоб прочитати лише нові записи. `dropped` рахує записи, що випали з кільцевого буфера.

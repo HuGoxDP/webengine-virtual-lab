@@ -187,6 +187,16 @@ describe("scenario-run", { skip: NO_BROWSER }, () => {
         }
     });
 
+    test("Kepler compact report is under 15 KB and --full keeps stacks", { skip: NO_KEPLER, timeout: 240000 }, async () => {
+        const compact = await run([KEPLER, "--frames", "30"]);
+        const full = await run([KEPLER, "--frames", "30", "--full"]);
+        const size = readFileSync(compact.json).length;
+        console.log(`kepler report bytes: compact ${size}, full ${readFileSync(full.json).length}`);
+        assert.ok(size < 15_000, `compact report is ${size} bytes`);
+        assert.ok(!compact.report.logs.some(l => l.level === "log" && l.stack), "no stacks on plain logs");
+        if (full.report.logs.length) assert.ok(full.report.logs.some(l => l.stack), "full keeps stacks");
+    });
+
     test("a folder input is packed and runs (Kepler, few frames)", { skip: NO_KEPLER, timeout: 120000 }, async () => {
         const r = await run([KEPLER, "--frames", "3", "--timeout", "60000"]);
         assert.equal(r.code, 0, r.err);

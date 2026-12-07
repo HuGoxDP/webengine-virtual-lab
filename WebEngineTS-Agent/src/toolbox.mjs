@@ -28,6 +28,7 @@ const SCHEMAS = {
         src: z.string().describe("scenario folder, .zip file or http(s) URL"),
         frames: int(1, 1000).optional().describe("engine frames to run (default 60)"),
         shots: z.array(int(0, 999)).max(MAX_SHOTS).optional().describe("frame indexes (0 = first frame, below frames) to screenshot"),
+        detail: z.enum(["compact", "full"]).optional().describe("compact (default): log stacks only on errors, duplicate logs folded, tree to depth 2; full: everything"),
     }).refine(a => (a.shots ?? []).every(i => i < (a.frames ?? 60)), { message: "every shots index must be below frames", path: ["shots"] }),
     scene_tree: z.strictObject({
         depth: int(0, 64).optional().describe("levels below the roots (default: all)"),
@@ -35,7 +36,7 @@ const SCHEMAS = {
         cursor: z.string().regex(/^\d{1,9}$/, "cursor must be the nextCursor of an earlier page").optional(),
     }),
     inspect: z.strictObject({ id: z.string().min(1).max(2000).describe("hierarchy path from scene_tree, e.g. Root/Child[2]") }),
-    logs: z.strictObject({ sinceSeq: int(0, Number.MAX_SAFE_INTEGER).optional().describe("only entries after this seq (use nextSeq of the last call)") }),
+    logs: z.strictObject({ sinceSeq: int(0, Number.MAX_SAFE_INTEGER).optional().describe("only entries after this seq (use nextSeq of the last call)"), limit: int(1, 10000).optional().describe("keep only the last `limit` entries (default: all)") }),
     screenshot: z.strictObject({ type: z.enum(["png", "jpeg"]).optional() }),
     memory: z.strictObject({}),
     wait_frames: z.strictObject({ n: int(1, 600).describe("frames to let pass") }),
@@ -46,7 +47,7 @@ const SCHEMAS = {
 const DESCRIPTIONS = {
     scenario_build: "Pack a scenario folder into a ZIP and report whether it compiles, without running it. Returns entries, script names and the manifest summary, or status build-failed with the compiler output.",
     scenario_open: "Open a scenario in a live browser session, replacing any open one. Use scene_tree, inspect, logs, screenshot, memory and wait_frames on it afterwards. A scenario that throws while loading comes back as status load-failed (with stack); the session stays open so logs can be read.",
-    scenario_run: "One-shot run: open the scenario, run `frames` frames, return the JSON report (status ok|error|timeout, errors, logs, tree, memory, shots). Screenshots requested with `shots` are returned as images. The session stays open afterwards.",
+    scenario_run: "One-shot run: open the scenario, run `frames` frames, return the JSON report, compact by default (detail \"full\" restores every stack, log and tree node; status ok|error|timeout, errors, logs, tree, memory, shots). Screenshots requested with `shots` are returned as images. The session stays open afterwards.",
     scene_tree: "List the scene as flat rows in pre-order (id is the path to pass to inspect; depth gives the nesting). Pages of `limit` rows; pass nextCursor back as cursor for the next page.",
     inspect: "Read one object's serialized components and fields by its id (hierarchy path from scene_tree).",
     logs: "Captured console output and uncaught errors of the scenario: {entries, nextSeq, dropped}. Pass sinceSeq=nextSeq to read only new entries.",
@@ -153,12 +154,12 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
             return { data: { status: "open", ...load.value, timings: { ...session.timings } } };
         },
 
-        async scenario_run({ src, frames = 60, shots = [] }) {
+        async scenario_run({ src, frames = 60, shots = [], detail = "compact" }) {
             const { session, load } = await open(src, state.session ? state.gpu : false);
             clearShots();
             state.shotsDir = mkdtempSync(join(tmpdir(), "webengine-shots-"));
             const sorted = [...new Set(shots)].sort((a, b) => a - b);
-            const report = await collectReport(session, load, { frames, shots: sorted, shotsDir: state.shotsDir });
+            const report = await collectReport(session, load, { frames, shots: sorted, shotsDir: state.shotsDir, detail });
             if (report.status === "timeout") state.reusable = false;
             const images = report.shots.map(file => ({ data: readFileSync(file), mimeType: MIME.png }));
             return { data: report, images };
@@ -196,8 +197,10 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
             return { data: (await bridge(await needSession(), "get", id)).value };
         },
 
-        async logs({ sinceSeq }) {
-            return { data: (await bridge(await needSession(), "logs", sinceSeq)).value };
+        async logs({ sinceSeq, limit }) {
+            const value = (await bridge(await needSession(), "logs", sinceSeq)).value;
+            if (limit === undefined || !value?.entries || value.entries.length <= limit) return { data: value };
+            return { data: { ...value, entries: value.entries.slice(-limit), truncated: value.entries.length - limit } };
         },
 
         async screenshot({ type = "png" }) {
