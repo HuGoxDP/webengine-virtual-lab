@@ -12,7 +12,6 @@ own `CLAUDE.md`; its rules apply to its files.
 | `virtual-lab/` | student platform (backend, frontend, nginx, db) — the production Docker stack |
 | `WebEngineTSEditor/` | scenario editor (`app/` Angular) |
 | `ScenarioCreator/` | scenario content + ZIP builder |
-| `WebEngineTS-Benchmarks/` | benchmark harness |
 | `WebEngineTS-Agent/` | AI tooling: scenario-run, webengine-mcp, wetools |
 | `planning/` | plan, task cards, roadmap, changelog, gap registry |
 

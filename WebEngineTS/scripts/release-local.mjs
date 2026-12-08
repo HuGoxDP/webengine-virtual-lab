@@ -13,9 +13,6 @@
 //   virtual-lab/frontend       file:WebEngineTS-0.1.0.tgz   (Angular auto-copies
 //                                the standalone bundle to /assets via angular.json)
 //   WebEngineTSEditor/app      file:WebEngineTS-0.1.0.tgz   (packed, like the rest)
-//   WebEngineTS-Benchmarks     engine/WebEngineTS.standalone.js  (plain bundle copy,
-//                              no npm dependency — it loads the bundle through an
-//                              import map, exactly as the platform does)
 //   WebEngineTS-Agent          engine/WebEngineTS.standalone.js + .d.ts  (same plain copy; its
 //                              browser driver serves the bundle behind an import map)
 //

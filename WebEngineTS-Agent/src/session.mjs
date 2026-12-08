@@ -237,11 +237,17 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
     let logNext = 0;
     let logBuf = [];
     let consoleBuf = [];
+    let pageErrors = [];
     let mapper = createStackMapper(Buffer.alloc(0));
     /** Console lines reach Node even while the page's main thread is blocked: the fallback log of a hung page. */
-    const trackConsole = target => target.on("console", msg => {
-        consoleBuf = consoleBuf.concat({ seq: 0, frame: 0, time: 0, level: CONSOLE_LEVELS[msg.type()] ?? "log", message: msg.text() }).slice(-LOG_BUFFER);
-    });
+    const trackConsole = target => {
+        target.on("console", msg => {
+            consoleBuf = consoleBuf.concat({ seq: 0, frame: 0, time: 0, level: CONSOLE_LEVELS[msg.type()] ?? "log", message: msg.text() }).slice(-LOG_BUFFER);
+        });
+        target.on("pageerror", e => {
+            pageErrors = pageErrors.concat({ message: errorText(e), ...(e?.stack ? { stack: e.stack } : {}) }).slice(-LOG_BUFFER);
+        });
+    };
     trackConsole(page);
     const contextClosed = new Promise(resolve => context.once("close", () => { lost = true; resolve(LOST); }));
     const limit = () => (stuck ? Math.min(timeoutMs, STUCK_READ_MS) : timeoutMs);
@@ -327,6 +333,7 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
                 stuck = false;
                 logBuf = [];
                 consoleBuf = [];
+                pageErrors = [];
                 logNext = 0;
             } catch (e) {
                 return fail(e.code === "session-lost" ? "session-lost" : "load-error", `the page could not be replaced: ${errorText(e)}`);
@@ -354,6 +361,13 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
             } catch (e) {
                 return fail("load-error", `the page stopped answering: ${errorText(e)}`);
             }
+        },
+
+        /** The uncaught page errors seen since the last call (or the load), oldest first. */
+        takePageErrors() {
+            const taken = pageErrors;
+            pageErrors = [];
+            return taken;
         },
 
         async frames(n) {

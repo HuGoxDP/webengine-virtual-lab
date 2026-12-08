@@ -60,10 +60,9 @@ export function planTargets(parent, tgzName, exists = existsSync) {
     /** @type {{name:string, dest:string}[]} */
     const transcoderTargets = [
         { name: "virtual-lab frontend", dest: join(labDir, "frontend", "src", "assets", "basis") },
-        { name: "WebEngineTS-Benchmarks", dest: join(parent, "WebEngineTS-Benchmarks", "public", "basis") },
     ];
     /** @type {{name:string, dir:string, dest:string, files:string[]}[]} */
-    const bundleConsumers = ["WebEngineTS-Benchmarks", "WebEngineTS-Agent"].map(name => ({
+    const bundleConsumers = ["WebEngineTS-Agent"].map(name => ({
         name,
         dir: join(parent, name),
         dest: join(parent, name, "engine"),
@@ -89,7 +88,7 @@ export function copyTarball(consumer, tgzPath, tgzName, { exists = existsSync, c
 }
 
 /** Repos that mark a folder as the workspace parent. */
-const SIBLINGS = ["ScenarioCreator", "WebEngineTSEditor", "WebEngineTS-Benchmarks", ...VIRTUAL_LAB_LAYOUTS];
+const SIBLINGS = ["ScenarioCreator", "WebEngineTSEditor", ...VIRTUAL_LAB_LAYOUTS];
 
 /**
  * The folder that holds the sibling repos: the nearest ancestor of `engineDir` that contains one of them.

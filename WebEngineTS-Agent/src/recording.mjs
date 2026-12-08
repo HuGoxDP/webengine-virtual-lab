@@ -1,5 +1,6 @@
 // Record / replay: the recording file (schema, checks), the stepping loop both sides share, and the test generator. No session in here.
 import { z } from "zod";
+import { FINDING_KINDS } from "./explore.mjs";
 import { AgentError } from "./source.mjs";
 
 export const FORMAT_VERSION = 1;
@@ -36,6 +37,7 @@ const recordingSchema = inputEvent => z.object({
         z.object({ f: z.number().int().min(0), call: z.literal("click"), args: z.strictObject({ id: z.string().min(1).max(2000) }) }),
     ])).max(MAX_EVENTS),
     checkpoints: z.array(ROW).max(MAX_ROWS),
+    expect: z.strictObject({ kind: z.enum(FINDING_KINDS), message: z.string().max(2000) }).optional(),
 });
 
 /**

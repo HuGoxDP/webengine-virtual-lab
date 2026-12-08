@@ -13,7 +13,7 @@
 |---|---|
 | `core` | `scenario_build`, `scenario_open`, `scenario_run`, `scene_tree`, `query`, `inspect`, `logs`, `screenshot`, `memory`, `visible`, `wait_frames`, `api_lookup`, `get_guide`, `batch`, `session_close` |
 | `control` | `pause`, `resume`, `step`, `seed`, `input`, `click`, `record`, `replay`, `replay_to_test`, `capture_frames` |
-| `test` | `scenario_test`, `scenario_lint`, `screenshot_compare` |
+| `test` | `explore`, `scenario_test`, `scenario_lint`, `screenshot_compare` |
 | `profile` | `profile`, `perf_check` |
 | `mutate` | `mutate` (змінює живу сцену; браузерний хост дозволяє запис лише з цією групою) |
 
@@ -63,7 +63,7 @@
 Кожен інструмент у `tools/list` має анотації MCP: `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`. Інструменти читання
 (`scene_tree`, `query`, `inspect`, `logs`, `screenshot`, `memory`, `visible`, `api_lookup`, `get_guide`, `scenario_build`) лише для читання.
 Руйнівні (замінюють чи закривають сесію, можуть перезаписати файл або змінити сцену): `scenario_open`, `scenario_run`, `batch`,
-`record`, `replay`, `scenario_test`, `scenario_lint`, `screenshot_compare` (може замінити еталон), `perf_check` (може замінити базові значення), `mutate` і `session_close`.
+`record`, `replay`, `scenario_test`, `scenario_lint`, `explore` (замінює сесію і пише файли відтворення), `screenshot_compare` (може замінити еталон), `perf_check` (може замінити базові значення), `mutate` і `session_close`.
 За підказками клієнт може вирішити, про що питати користувача.
 
 ## Помилкові виклики
@@ -212,9 +212,12 @@ Refs годяться для `inspect`, `click` і `screenshot {object}`.
 
 **`why: <шлях|ref>`** відповідає, чому один об'єкт не видно, замість списку (несумісний з `camera`, `limit`, `cursor`, `format`, `file`):
 `{ref, path, checks:[{id, ok, detail}], firstFailing?, unchecked?}`. Перевірки йдуть по черзі: `inactive-self`, `inactive-parent` (detail називає
-шлях найближчого неактивного предка), `zero-scale` (світовий масштаб із 0, NaN чи Infinity), потім `outside-frustum` — він виводиться: усі попередні
-перевірки пройдено, але `visible` не перелічує об'єкта (додається лише коли вони пройдені). `unchecked` перелічує перевірки, на які серіалізовані
-дані мосту сьогодні не можуть відповісти: `renderer-disabled`, `layer-culled`, `transparent` (прогалина рушія G12). Їх ніколи не вгадують. Невідомий шлях чи ref — `not-found`.
+шлях найближчого неактивного предка), `zero-scale` (світовий масштаб із 0, NaN чи Infinity), `renderer-disabled` (усі рендерери об'єкта вимкнено),
+`layer-culled` (шар об'єкта виключено `cullingMask` кожної активної ввімкненої камери, знайденої через `query`), `transparent` (усі матеріали мають
+opacity 0; `transparent: true` з opacity вище 0 видно), потім `outside-frustum` — він виводиться: усі попередні
+перевірки пройдено, але `visible` не перелічує об'єкта (додається лише коли вони пройдені). Об'єкт без рендерера проходить три перевірки рендеру.
+На збірці рушія без можливості мосту `render-state` (читається раз на сесію) `renderer-disabled`, `layer-culled` і `transparent` натомість
+перелічені в `unchecked`; їх ніколи не вгадують. Невідомий шлях чи ref — `not-found`.
 
 ### `wait_frames {n | frames, pause?, timeScale?}`
 Пропускає `n` (1-600) кадрів рушія; `frames` — псевдонім (так називається поле в `scenario_run`), рівно одне з двох,
@@ -229,12 +232,18 @@ Refs годяться для `inspect`, `click` і `screenshot {object}`.
 (і для `wetools`). `topic`: `scenario-guide`, `llms`, `unity-map`, `known-issues`, `tools`. Нечитний документ рушія — `not-found`
 (виконайте `npm run docs:ai` у WebEngineTS або задайте `WETOOLS_API_JSON`).
 
+### `report_gap {title, found, evidence, workaround?, file}`
+Пише чернетку опису прогалини рушія у markdown: рядок для таблиці Open у `ENGINE-GAPS.md` (`| # | Gap | Found in | Found against | Detail |`) і
+детальний запис (де знайдено, докази, що натомість робить споживач). Він ніколи не редагує `ENGINE-GAPS.md`: ви перевіряєте прогалину на поточній збірці, потім додаєте її.
+`file` — шлях `.md` усередині дозволеної теки (відносно першої; `bad-input` поза нею або для іншого розширення; наявний файл замінюється лише
+якщо його написали ці інструменти). «Found against» — збірка рушія відкритої сесії, інакше позначено як невідому. Відповідає `{file}`.
+
 ### `batch {calls, stopOnError?}`
 Виконує до 25 викликів `{tool, args}` по черзі на одній сесії й відповідає `{results:[{tool, ok, result?|error?}]}`: `result` — це
 JSON інструмента (простий текст для викликів з `format: "text"` і `get_guide`), `error` — його `{code, message}`. Невдалий виклик — окремий рядок,
 решта виконується, якщо не задано `stopOnError` (тоді результати закінчуються невдалим рядком). Інструмент вимкненої групи — рядок `not-found`. Зображення
 рядків `screenshot` ідуть після тексту (`images: 1` у рядку; не більше 8 викликів screenshot). До виконання відхиляються як `bad-input`: понад 25 викликів і
-`batch`, `session_close`, `scenario_open`, `scenario_run`, `record`, `replay` та `perf_check` усередині batch (`scenario_open`, `scenario_run`, `replay`, `perf_check` і `record start` замінюють сесію, `session_close` її завершує, а `record` відхиляється цілком, включно зі `stop`). Назвою batch звуться дві речі. MCP-інструмент `batch` (і `wetools batch '<json>'`, що його викликає) відхиляє перелічені вище інструменти. `wetools batch` без аргумента — це режим рядків stdin нижче: він викликає кожен інструмент напряму на одній спільній сесії, тож `record`, `replay`, `perf_check` і `scenario_open` там працюють, у будь-якому порядку.
+`batch`, `session_close`, `scenario_open`, `scenario_run`, `record`, `replay`, `perf_check` та `explore` усередині batch (`scenario_open`, `scenario_run`, `replay`, `perf_check`, `explore` і `record start` замінюють сесію, `session_close` її завершує, а `record` відхиляється цілком, включно зі `stop`). Назвою batch звуться дві речі. MCP-інструмент `batch` (і `wetools batch '<json>'`, що його викликає) відхиляє перелічені вище інструменти. `wetools batch` без аргумента — це режим рядків stdin нижче: він викликає кожен інструмент напряму на одній спільній сесії, тож `record`, `replay`, `perf_check` і `scenario_open` там працюють, у будь-якому порядку.
 
 ### `api_lookup {query, limit?}`
 Шукає в довіднику API рушія. Усі слова мають збігатися з іменем, шляхом або описом символу; точні збіги та
@@ -307,12 +316,13 @@ printf '%s\n' '{"tool":"record","args":{"action":"start","src":"Scenarios/Clicke
  "checkpoints":[{"f":30,"path":"Sphere","position":[x,y,z],"rotation":[x,y,z,w],"scale":[x,y,z],"active":true}]}
 ```
 `dt` — крок за замовчуванням; `step` зі своїм `dt` несе його в аргументах. `active` необов'язкове (файли, записані до нього, читаються; версія лишається 1).
+Файл, записаний `explore`, не має контрольних точок і має необов'язковий верхньорівневий `expect: {kind, message}`: знахідку, яку він відтворює.
 
 ### `replay {src, file}` [time]
 Заново відкриває `src` із зерном запису, призупиненим на кадрі 0 (замінює відкриту сесію), застосовує кожну подію на її кадрі під `step` і
 порівнює кожну контрольну точку **точно**. Відповідає `{status:"pass", frames, checkpoints}` або `{status:"diverged", frames, firstDivergence:{f, path,
 field, expected, actual}}`, де `field` — `position.x`, `rotation.w`, `scale.y`, `active` (інакше ввімкнено чи вимкнено), `exists` (об'єкта немає або він новий) чи `click` (клік
-відхилено). `warnings` називає збірку рушія чи фіксований крок, що відрізняються від запису. `bad-input`: файл іншого сценарію
+відхилено). Файл з `expect` (збережений `explore`) також відповідає `reproduced: true|false`: під час відтворення побачено ту саму знахідку (вид і повідомлення; відтворення на ній зупиняється; `spike` ніколи не відтворюється, з попередженням). `warnings` називає збірку рушія чи фіксований крок, що відрізняються від запису. `bad-input`: файл іншого сценарію
 (обидві назви в повідомленні), інша версія схеми, файл, що не є записом, або поза дозволеними теками. Усередині `batch` відхиляється.
 Запис живе стільки, скільки збірка, що його зробила: інша збірка рушія може законно розійтись.
 
@@ -363,6 +373,21 @@ field, expected, actual}}`, де `field` — `position.x`, `rotation.w`, `scale.
 - `names` запускає лише ці тести (в порядку сценарію); `name` і `names` разом — `bad-input`. `include: "failing"` перелічує лише тести,
   що не пройшли; `passed` / `failed` рахують увесь прогін.
 - `name`, якого немає серед тестів: `not-found` зі списком тестів. ScenarioCreator без `--with-tests`: `launch-failed`.
+
+### `explore {src, seed?, frames?, actions?, out?, spikeFactor?}` [time, input]
+Грає сценарій навмання, щоб знайти помилки. Відкриває `src` із зерном (`seed`, типово 1) призупиненим, як `record start` (замінює відкриту сесію), і
+виконує `frames` кадрів (1-20000, типово 600; поза межами `bad-input`) порціями по 10. Кожна порція починається з однієї випадкової дії, обраної ГПВЧ із зерном `seed`:
+клавіша зі списку KeyCode рушія, яку згадують скрипти сценарію (`key`, утримується 1-3 кадри), клік по кнопці, перемикачу, випадному списку чи повзунку, знайдених
+через `query` (`click`), або рух вказівника (`pointer`); `actions` обирає види (типово всі). Сценарій без UI і без згадок клавіш усе одно виконується
+(рухи вказівника і кроки). Після кожної порції перевіряється: нові записи журналу мосту рівня `exception` чи `error` (запис `error` про викид у зворотному виклику — це
+`exception`, інший — `console-error`) і неперехоплені помилки сторінки; світова позиція NaN (`nan`) або понад 1e6 (`runaway`); знахідки живого lint
+із серйозністю `error` (`lint`, кожну третю порцію, на кадрі 0 і в кінці, не більше 200 об'єктів); і лише з `spikeFactor` (1.1-1000) час кадру порції понад задану кількість
+медіан (`spike`; шумить через годинник, порції до 5 мс не рахуються). Перша знахідка завершує прогін і записується як файл відтворення
+`<out>/explore-<seed>-<kind>-f<frame>-<id>.json` (`out` типово `explore`, усередині дозволеної теки; ніколи не поверх файла, якого ці інструменти не писали; перевіряється до прогону).
+Знахідка на кадрі 0 дає відтворення без подій. Відповідає `{runs:1, frames, findings:[{kind, frame, message, path?, replay}]}` (`findings` порожній, коли прогін чистий);
+`message` — лише перший рядок. Сценарій, що не завантажується, дає `status: load-failed` чи `build-failed`, як `scenario_open`. Те саме зерно й параметри дають той самий прогін.
+Не охоплено: кілька прогонів в одному виклику, зменшення збійного вводу. Файли відтворення з рухами вказівника не можуть стати тестами: `replay_to_test` відхиляє ввід вказівника.
+Усередині `batch` відхиляється. `wetools` завершується з кодом 1, коли щось знайшов або не завантажив.
 
 ### `screenshot_compare {name, camera?, object?, threshold?, maxDiffPercent?, update?}` [capture2]
 Користуйтеся, коли зміна не повинна змінити вигляд сцени; не коли просто хочете побачити кадр (`screenshot`).

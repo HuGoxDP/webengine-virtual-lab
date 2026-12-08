@@ -11,7 +11,6 @@ four sessions at once. Repo-specific detail belongs in that repo's own `CLAUDE.m
 | **ScenarioCreator** | Scenario *content* and the CLI that packages it into ZIPs | `WebstormProjects/ScenarioCreator` |
 | **WebEngineTSEditor** | The graphical scenario editor (`app/` Angular, `design/` mockup) | `WebstormProjects/WebEngineTSEditor` |
 | **testv/virtual-lab** | The student platform: catalog, backend, db, nginx, docker | `WebstormProjects/testv/virtual-lab` |
-| **WebEngineTS-Benchmarks** | The benchmark harness, scenes, RUNBOOK, recorded results | `WebstormProjects/WebEngineTS-Benchmarks` |
 | **WebEngineTS-Agent** | AI-assistant tooling: `scenario-run`, the `webengine-mcp` server, the `wetools` CLI | `WebEngineTS-Agent/` |
 
 **Setting up a machine:** from an empty `WebEngine` folder run `planning/workspace/clone-all.ps1`
@@ -35,7 +34,6 @@ Run `npm run release:local` **in WebEngineTS**. One command covers every consume
 - **ScenarioCreator** and **testv/virtual-lab/frontend** — the packed tarball, then `npm install`.
 - **WebEngineTSEditor/app** — the packed tarball, like the rest. Taking the engine *directory*
   instead loaded two THREE.js instances; don't go back to it.
-- **WebEngineTS-Benchmarks** — `engine/WebEngineTS.standalone.js` + `.d.ts` copied directly.
 - **WebEngineTS-Agent** — `engine/WebEngineTS.standalone.js` + `.d.ts` copied directly.
 - The **basis transcoder** (`basis_transcoder.js` / `.wasm`) into virtual-lab and the benchmarks.
 
@@ -54,7 +52,6 @@ already exists there:
 
 - `ScenarioCreator/docs/ENGINE-GAPS.md`
 - `testv/virtual-lab/docs/upstream/webenginets.md`
-- `WebEngineTS-Benchmarks/tasks/webenginets.md`
 
 Each full entry needs evidence — a file, a line, a measurement — and a note on what the consumer
 does instead. The engine answers each in the **Closed** table of `ENGINE-GAPS.md` (the older

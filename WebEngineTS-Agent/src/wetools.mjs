@@ -16,7 +16,7 @@ const USAGE = `usage: wetools <tool> ['<json arguments>' | -] [--root <dir>]... 
        wetools --list                 tool names and descriptions
 Prints the tool's JSON (exit 0), or {"code","message"} (exit 1). Exit is also 1 when scenario_run/open/build
 reports a status other than ok (error, timeout, load-failed, build-failed), or a gate fails: replay diverged,
-perf_check / screenshot_compare / scenario_test not pass, scenario_lint with an error finding. batch stops at the first failing call. Images are saved into --out (default ./out).
+perf_check / screenshot_compare / scenario_test not pass, scenario_lint with an error finding, explore with a finding or a failed load. batch stops at the first failing call. Images are saved into --out (default ./out).
 Each wetools call is its own process, so a session tool such as scene_tree needs \`batch\`, which keeps one
 session across all lines of stdin. Tools and arguments: docs/tools.md.
 ${COMMON_USAGE}
@@ -44,9 +44,10 @@ async function readAll(stream) {
 function failed(name, result) {
     if (result.isError) return true;
     const gate = name in GATE_PASS;
-    if (!STATUS_TOOLS.has(name) && !gate && name !== "scenario_lint") return false;
+    if (!STATUS_TOOLS.has(name) && !gate && name !== "scenario_lint" && name !== "explore") return false;
     try {
         const data = JSON.parse(resultText(result));
+        if (name === "explore") return Array.isArray(data.findings) ? data.findings.length > 0 : true;
         if (name === "scenario_lint") return Array.isArray(data.findings) && data.findings.some(f => f.severity === "error");
         return gate ? data.status !== GATE_PASS[name] : !OK_STATUS.has(data.status);
     } catch {

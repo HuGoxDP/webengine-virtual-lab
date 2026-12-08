@@ -36,7 +36,6 @@ indexed at the bottom.
 | **testv/virtual-lab** | **Live — students use it.** Express + `pg` + nginx + Docker, Angular frontend. |
 | **ScenarioCreator** | Active, 10 production scenarios. To be retired once the editor can export. |
 | **WebEngineTSEditor** | *(2026-10-09)* Runs in Docker beside the catalog at `/editor/`. Start screen, new-project wizard, Project panel on a local folder, honest saving. A project it creates builds in ScenarioCreator and runs in the engine. Not yet: adding a cube, assets in a scene, scripts, Play, publishing. |
-| **WebEngineTS-Benchmarks** | Harness + recorded results. Pre-2026-09-04 results are a different build — the handedness fix changed rendered output. |
 
 The consumer with real users is the platform. **What the editor is for was decided 2026-10-09**
 (§3): teachers author scenarios on the site, in an editor that looks and works like Unity's. That
@@ -265,13 +264,6 @@ editor.** Stages 0–5 are done (`CHANGELOG.md`). The plan, with a parity table 
 
 Per-scenario specifications stay as `docs/TASK-*.md` (11 files, ~2.1k lines) — they are content
 specs, not plans.
-
----
-
-## 5. WebEngineTS-Benchmarks
-
-No standing tasks. The rule: **any engine change that moves a measured number invalidates comparison
-with earlier runs.** Record the build stamp (`BuildInfo.version` / `builtAt`) with any result kept.
 
 ---
 

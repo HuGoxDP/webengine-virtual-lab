@@ -1,7 +1,0 @@
-node_modules/
-
-# Scenario archives are content, not part of the harness — see scenarios/README.md
-scenarios/*.zip
-
-# Local aggregation output
-*.local.csv

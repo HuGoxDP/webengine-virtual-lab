@@ -48,8 +48,8 @@ describe("groups", () => {
     test("each group adds its one tool, with a strict schema, and nothing else", () => {
         for (const [cap, tool] of [["test", "scenario_test"], ["profile", "profile"], ["mutate", "mutate"]]) {
             const { toolbox } = fakeToolbox({ caps: [cap] });
-            const added = toolbox.tools.filter(t => !["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "get_guide", "batch", "session_close"].includes(t.name));
-            assert.deepEqual(added.map(t => t.name), cap === "test" ? ["scenario_test", "scenario_lint", "screenshot_compare"] : cap === "profile" ? ["profile", "perf_check"] : [tool]);
+            const added = toolbox.tools.filter(t => !["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "get_guide", "report_gap", "batch", "session_close"].includes(t.name));
+            assert.deepEqual(added.map(t => t.name), cap === "test" ? ["scenario_test", "scenario_lint", "screenshot_compare", "explore"] : cap === "profile" ? ["profile", "perf_check"] : [tool]);
             assert.equal(added[0].inputSchema.type, "object");
             assert.equal(added[0].inputSchema.additionalProperties, false);
         }

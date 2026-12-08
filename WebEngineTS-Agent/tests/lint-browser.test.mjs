@@ -62,7 +62,7 @@ describe("DW-3.3 / DW-3.4 live lint and why in a real browser", { skip: NO_BROWS
         assert.match(lamp.checks.find(c => c.id === "inactive-parent").detail, /Room/);
         const flat = await call("visible", { why: "Flat" });
         assert.equal(flat.firstFailing, "zero-scale", JSON.stringify(flat));
-        assert.deepEqual(lamp.unchecked, ["renderer-disabled", "layer-culled", "transparent"]);
+        assert.deepEqual(lamp.unchecked, [], "the released engine has render-state");
         assert.equal((await call("visible", { why: "Nope" })).code, "not-found");
     });
 });

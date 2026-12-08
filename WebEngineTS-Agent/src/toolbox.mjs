@@ -6,6 +6,9 @@ import { basename, dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { lookupApi } from "./apidocs.mjs";
 import { buildNote, checkGoldenName, comparePerf, DEFAULT_BASELINE, DEFAULT_FLOOR_MS, DEFAULT_MAX_DIFF_PERCENT, DEFAULT_PERF_FRAMES, DEFAULT_THRESHOLD, ffmpegLine, frameNames, goldenFiles, MAX_CAPTURE_FRAMES, parsePerfBaseline, percentOf, perfMetrics } from "./gates.mjs";
+import { ACTION_KINDS, classifyLog, badPose, firstLine, isSpike, mulberry32, pickAction, scriptKeys } from "./explore.mjs";
+import { gapDraft } from "./gap.mjs";
+import { VIEWPORT } from "./host.mjs";
 import { createOutputWriter } from "./output.mjs";
 import { applyBaseline, liveFindings, MAX_SCANNED, openSource, parseBaseline, staticFindings } from "./lint.mjs";
 import { insideAny, realRoots, resolveSrc } from "./paths.mjs";
@@ -63,12 +66,22 @@ function coerceArgs(args, properties) {
 
 const MAX_SHOT_SIDE = 2048;
 const BATCH_MAX = 25;
-export const BATCH_REFUSED = new Set(["batch", "session_close", "scenario_open", "scenario_run", "record", "replay", "perf_check"]);
+export const BATCH_REFUSED = new Set(["batch", "session_close", "scenario_open", "scenario_run", "record", "replay", "perf_check", "explore"]);
+const EXPLORE_DEFAULT_FRAMES = 600;
+const EXPLORE_MAX_FRAMES = 20000;
+const CHUNK_FRAMES = 10;
+const SCAN_EVERY = 3;
+const REPLAY_SCAN_FRAMES = CHUNK_FRAMES * SCAN_EVERY;
+const EXPLORE_SCAN = 200;
+const BUTTON_REFRESH = 20;
+const MAX_FOUND = 5;
+const CLICK_TYPES = ["Button", "Toggle", "Dropdown", "Slider"];
+const CAMERA_SCAN = 32;
 const PERF_WARMUP_FRAMES = 5;
 const MAX_GOLDEN_BYTES = 32 * 1024 * 1024;
 const RELATIVE_JSON = /^(?![\\/]|[a-z]:)(?!(?:.*[\\/])?\.\.(?:[\\/]|$))[^\0:]+\.json$/i;
 /** Tools whose `file` is their own input or output, not the destination of the answer. */
-const OWN_FILE = new Set(["record", "replay", "replay_to_test"]);
+const OWN_FILE = new Set(["record", "replay", "replay_to_test", "explore", "report_gap"]);
 const RENDERER = /Renderer$/;
 const MOVE_SCAN = 300;
 const IMAGE_EXT = { png: /\.png$/i, jpeg: /\.jpe?g$/i };
@@ -241,6 +254,13 @@ const SCHEMAS = {
     }),
     api_lookup: z.strictObject({ query: z.string().min(1).max(200).describe("symbol or words, e.g. \"Transform rotate\""), limit: int(1, 50).optional().describe("default 10") }),
     get_guide: z.strictObject({ topic: z.enum(DOC_NAMES).describe(`which guide: ${DOC_NAMES.join(", ")}`), file: FILE.optional() }),
+    report_gap: z.strictObject({
+        title: z.string().min(1).max(200).describe("one line: what the engine cannot do"),
+        found: z.string().min(1).max(500).describe("where it was found, e.g. \"ScenarioCreator, engine 0.1.0-local.1\""),
+        evidence: z.string().min(1).max(8000).describe("a file, a line, a measurement: what shows it"),
+        workaround: z.string().min(1).max(4000).optional().describe("what the consumer does instead"),
+        file: z.string().min(1).max(4096).describe("the draft's .md file inside an allowed folder, relative to the first; an existing file is replaced only if these tools wrote it"),
+    }),
     batch: z.strictObject({
         calls: z.array(z.strictObject({ tool: z.string().min(1).max(100), args: z.record(z.string(), z.unknown()).optional() })).min(1).max(BATCH_MAX).describe(`up to ${BATCH_MAX} {tool, args} calls, run in order on the one session`),
         stopOnError: bool().optional().describe("stop after the first failing call (default: run them all)"),
@@ -252,6 +272,14 @@ const SCHEMAS = {
         threshold: z.number({ error: i => `expected a number 0..1, got ${shown(i.input)}` }).min(0).max(1).optional().describe(`colour distance at which a pixel counts as different, 0..1 (default ${DEFAULT_THRESHOLD})`),
         maxDiffPercent: z.number({ error: i => `expected a number 0..100, got ${shown(i.input)}` }).min(0).max(100).optional().describe(`percent of pixels that may differ before the check fails (default ${DEFAULT_MAX_DIFF_PERCENT})`),
         update: bool().optional().describe("true: write the current frame as the golden (and its sidecar) instead of comparing"),
+    }),
+    explore: z.strictObject({
+        src: z.string().describe(SRC),
+        seed: z.number({ error: i => `expected an integer, got ${shown(i.input)}` }).int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER).optional().describe(`seed for Random and for the choice of actions (default ${DEFAULT_SEED}); the same seed and options give the same run`),
+        frames: int(1, EXPLORE_MAX_FRAMES).optional().describe(`frames to run, at most ${EXPLORE_MAX_FRAMES} (default ${EXPLORE_DEFAULT_FRAMES})`),
+        actions: z.array(z.enum(ACTION_KINDS)).min(1).max(ACTION_KINDS.length).optional().describe("which random actions to use: key (keys the scripts mention), click (buttons, toggles, dropdowns, sliders), pointer (moves); default all"),
+        out: z.string().min(1).max(4096).optional().describe("folder for the replay files, inside an allowed folder, relative to the first (default explore); a file is replaced only if these tools wrote it"),
+        spikeFactor: z.number({ error: i => `expected a number 1.1..1000, got ${shown(i.input)}` }).min(1.1).max(1000).optional().describe("also report a spike when a chunk's frame time is above this many times the median (off by default: wall-clock time is noisy)"),
     }),
     perf_check: z.strictObject({
         src: z.string().describe("scenario folder (the baseline lives in it; a ZIP or URL is bad-input); a relative path starts at the first allowed root"),
@@ -284,7 +312,7 @@ const DESCRIPTIONS = {
     logs: "Captured console output and uncaught errors of the scenario: {entries, nextSeq, dropped}. Compact by default (stack only on errors, repeats folded into count); narrow with types, filter, limit; pass sinceSeq=nextSeq to read only new entries; `file` saves the answer. Example: {\"types\":[\"error\"],\"limit\":20}.",
     screenshot: "Screenshot of the page as an image (png by default). With `camera`, `object`, `width` or `height` it renders that camera or crops that object from the frame, fitted into width x height (default 512, at most 2048): a small picture of one thing. `file` writes the image to a .png/.jpg file and answers its path without the image.",
     memory: "Engine memory report: objects, textures, geometry, renderer counters. `file` saves it.",
-    visible: "Objects with a renderer that a camera (default main) sees, nearest first, with screen boxes in canvas pixels: {count, nextCursor?, truncated?, hits:[{ref, path, rect:{x,y,w,h}, depth}]} in pages of `limit`; pass nextCursor back as cursor (a cursor that is no longer visible is bad-input). format \"text\" gives one line per object; `file` saves every hit. `why` (a path or ref) instead answers {ref, path, checks:[{id, ok, detail}], firstFailing?, unchecked?}: inactive-self, inactive-parent, zero-scale, then outside-frustum (inferred); checks the bridge cannot read (renderer-disabled, layer-culled, transparent) are listed in `unchecked`, not guessed.\nUse when: you need what a camera sees, with screen boxes to click or crop.\nNot when: you need the whole hierarchy (scene_tree).",
+    visible: "Objects with a renderer that a camera (default main) sees, nearest first, with screen boxes in canvas pixels: {count, nextCursor?, truncated?, hits:[{ref, path, rect:{x,y,w,h}, depth}]} in pages of `limit`; pass nextCursor back as cursor (a cursor that is no longer visible is bad-input). format \"text\" gives one line per object; `file` saves every hit. `why` (a path or ref) instead answers {ref, path, checks:[{id, ok, detail}], firstFailing?, unchecked?}: inactive-self, inactive-parent, zero-scale, renderer-disabled, layer-culled (the layer is excluded by every active camera's cullingMask), transparent (every material has opacity 0), then outside-frustum (inferred); on an engine build without the bridge feature render-state the middle three are listed in `unchecked`, not guessed.\nUse when: you need what a camera sees, with screen boxes to click or crop.\nNot when: you need the whole hierarchy (scene_tree).",
     wait_frames: "Let n engine frames pass (1..600; `frames` is an alias, give exactly one), then answer. Use it between a change in the scene and the next read. `timeScale` sets Time.timeScale first; `pause: true` pauses the loop afterwards, `pause: false` resumes a paused loop first (waiting on a paused loop is refused).",
     pause: "Pause the engine loop (control group). Frames then only run through `step` and `click`; `wait_frames` is refused until `resume`. Repeating it is harmless. Answers {paused, frame}.",
     resume: "Resume the wall-clock loop after `pause` (control group). Answers {paused, frame}.",
@@ -292,7 +320,7 @@ const DESCRIPTIONS = {
     input: "Queue synthetic keyboard, pointer and wheel events, applied at the start of the next frame, also under pause + step (control group). Keys are KeyCode values (\"Space\", \"KeyW\"), x/y are canvas pixels, wheel dy is in notches (up positive). Example: {\"events\":[{\"type\":\"keydown\",\"key\":\"Space\"}]}.",
     seed: "Seed Random on the open scenario (control group): the sequence then repeats, so two runs with the same seed and the same input match. Answers {seed}. Call it after scenario_open and before anything random happens; a scenario_open resets it. Example: {\"value\":42}.",
     record: "Record a play session to a file, then replay it (control group). start REPLACES the open session: it reopens the scenario (src, default the open one) with Random seeded before it loads and the loop paused at frame 0, so Awake/Start randomness and wall-clock frames cannot differ, and snapshots every renderer object's pose. While recording, input, step and click are logged with frame indexes, and every checkpointEvery frames (default 30) plus at stop the world pose of up to 20 paths (given, or the renderer objects that moved) is stored; resume, wait_frames pause:false, seed and mutate are refused. stop writes the JSON file. Answers {recording, ...} / {file, frames, events, checkpoints, warnings?}: stop warns when it stored 0 checkpoints (a replay would check nothing). Each call of a CLI is its own process, so start, the actions and stop must share one session (wetools batch). Math.random is not seeded. Example: {\"action\":\"start\",\"src\":\"clicker\",\"file\":\"run1.json\"}.",
-    replay: "Replay a recording (control group): reopens src with the recorded seed, paused at frame 0, re-applies the events at their frames under step and compares every checkpoint exactly. Answers {status:\"pass\", frames} or {status:\"diverged\", frames, firstDivergence:{f, path, field, expected, actual}}; warnings name a bundle build that differs from the recording's. A recording of another scenario, or of another schema version, is bad-input. Replaces the open session. Example: {\"src\":\"clicker\",\"file\":\"run1.json\"}.",
+    replay: "Replay a recording (control group): reopens src with the recorded seed, paused at frame 0, re-applies the events at their frames under step and compares every checkpoint exactly. Answers {status:\"pass\", frames} or {status:\"diverged\", frames, firstDivergence:{f, path, field, expected, actual}}; a file saved by explore carries expect {kind, message} and the answer adds reproduced true|false (the same finding was seen again; spike findings are never reproduced); warnings name a bundle build that differs from the recording's. A recording of another scenario, or of another schema version, is bad-input. Replaces the open session. Example: {\"src\":\"clicker\",\"file\":\"run1.json\"}.",
     replay_to_test: "Turn a recording into tests/<name>.ts of a scenario folder (control group): the events become t.press, t.frames and t.click, every checkpoint a t.expect on the object's pose. Needs no browser. Answers {file, frames}. A ZIP or URL src, a name with path characters, a recording of another scenario or an existing file is bad-input; a recording with a step dt other than the default, pointer or wheel input, or a key held across other input is not-supported. Run the test alone: scenario_test {names:[name]}.",
     click: "Click a UI element by path or ref through the real event system (control group): pointer move and down, one frame, up, one frame. The loop must be paused. Answers {clicked, reason?, at}; clicked false with reason inactive|not-interactable|covered|not-ui is a refusal (a path or ref that names no object is a not-found error; replay reports it as actual not-found), not an error. Example: {\"id\":\"HUD/Panel/Grow Button\"}.",
     scenario_lint: "Find problems in a scenario before it ships (test group): {findings:[{rule, severity: error|warn, file?, path?, message, fix}], suppressed}. Static rules read a folder or ZIP without running it: meta-type, meta-unknown-key, entry-missing, tests-missing, script-unused, asset-missing (a ZIP without manifest.json is a not-found finding). With live: true the scenario runs `frames` frames and the scene is checked: dup-sibling, bad-scale, no-camera, no-light, missing-component, texture-budget, drawcall-budget; a scenario that fails to load gives the static findings plus live:{status:\"load-failed\"}. `baseline` suppresses known findings. Replaces the open session when live.\nUse when: before a run or a release, or to see what is wrong with a scene.\nNot when: you need a test result (scenario_test) or why one object is not drawn (visible with why).",
@@ -301,8 +329,10 @@ const DESCRIPTIONS = {
     mutate: "Change the live scene (mutate group, off unless started with --caps mutate). op set {path, value}: write a field; op call {id, component, method, args?}: call a public method of a script of the scenario; op add / remove {id, type}: add or remove a component. Answers {diff:{path,before,after}} (before undoes it) or, for call, {returned}. Engine components and `_` methods are refused. Example: {\"op\":\"set\",\"path\":\"Lamp/PointLight.intensity\",\"value\":4}.",
     api_lookup: "Search the engine API reference (docs/ai/api.json): classes, methods, properties, enums. No hits gives an empty results list.",
     get_guide: `Read an AI guide as text, the same text as the MCP resource webengine://docs/<topic>, for clients without resources. Topics: ${DOC_NAMES.join(", ")}. \`file\` saves it.`,
+    report_gap: "Draft an engine gap entry as a markdown file: the row for the Open table of ENGINE-GAPS.md and the detail entry (found in, evidence, what the consumer does instead). It never edits ENGINE-GAPS.md; you review the draft and add it. `file` is a .md path inside an allowed folder (an existing file is replaced only if these tools wrote it). The engine build comes from the open session when there is one. Answers {file}. Example: {\"title\":\"Slider has no step\",\"found\":\"ScenarioCreator\",\"evidence\":\"Slider.ts has no step field\",\"file\":\"gap-slider.md\"}.",
     batch: `Run up to ${BATCH_MAX} tool calls in order on the one session and answer {results:[{tool, ok, result?|error?}]}: one round trip for several reads. A failing call is its own row; stopOnError ends the batch there. A tool of a group that is off is a not-found row. Refuses ${[...BATCH_REFUSED].join(", ")} inside it. Example: {"calls":[{"tool":"query","args":{"name":"Cube"}},{"tool":"memory"}]}.`,
     screenshot_compare: "Gate the open scene against a golden image (test group): captures the frame (or `camera` / `object`) and compares it in the page with tests/__golden__/<name>.png of the scenario folder, per pixel like pixelmatch (`threshold` 0.1, anti-aliasing tolerated, budget `maxDiffPercent` 0.1). Answers {status: pass|fail, diffPixels, diffPercent, files?:{actual, diff}, note?}; a failure writes <name>.actual.png and <name>.diff.png beside the golden. `update: true` writes the golden and a sidecar .json (build, renderer, size). No golden is not-found; a ZIP source is bad-input; a golden of another size fails with both sizes; one all-black capture is retried once. Pause and step first so the frame is the same every run.\nUse when: a change must not alter how the scene looks.\nNot when: you only want to look at the frame (screenshot).",
+    explore: "Look for bugs by playing a scenario at random (test group): reopens `src` seeded and paused (replaces the open session) and runs `frames` frames (default 600) in chunks of 10, each with one random action: a key the scenario's scripts mention, a click on a button/toggle/dropdown/slider, or a pointer move (`actions` picks the kinds). After each chunk it checks new exception and error log entries and page errors, a NaN or runaway (beyond 1e6) position, live-lint errors, and with `spikeFactor` a frame-time spike. The first finding ends the run and is saved as a replay file under `out` (default explore/), ready for `replay`. Answers {runs, frames, findings:[{kind: exception|console-error|nan|runaway|lint|spike, frame, message, path?, replay}]}; a scenario that fails to load answers status load-failed. A replay holding pointer moves cannot become a test (replay_to_test). One run per call; the same seed and options give the same run. Example: {\"src\":\"clicker\",\"frames\":300,\"seed\":7}.",
     perf_check: "Gate a scenario against a performance baseline (profile group): opens the scenario folder `src` (replaces the open session), runs a few warm-up frames, measures `frames` with profile and memory and compares with tests/perf.baseline.json. Answers {status: pass|fail, metrics:[{name, baseline, actual, ok}], failed?, note?}: drawCalls, triangles and textures must match exactly, vramMb within 1 %, meanMs and p95Ms pass when they rose by at most tolerancePercent (default 25) OR by at most floorMs (default 2 ms, the noise floor of a small scene). A call takes 10-60 s (browser start plus the frames; default 300 for a new baseline). `update: true` writes the baseline {build, frames, meanMs, p95Ms, drawCalls, triangles, textures, vramMb}. No baseline is not-found; a ZIP source is bad-input. Times depend on the machine: keep the baseline from the machine that checks it.",
     capture_frames: "Capture numbered PNG frames of the paused scene (control group): `count` times it steps `every` frames and writes frame-0001.png and so on into `dir`, so the loop advances by every x count. Answers {dir, files, frame, ffmpeg}: `ffmpeg` is a command line that turns them into a video (not run). The loop must be paused (call pause); count above 300 is bad-input; `dir` must be inside an allowed folder and the files new. Refused while recording.",
     session_close: "Close the browser session and free its resources.",
@@ -310,9 +340,9 @@ const DESCRIPTIONS = {
 
 /** Tool groups: `core` is always on, the others only when named in `caps`. */
 export const GROUPS = {
-    core: ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "get_guide", "batch", "session_close"],
+    core: ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "get_guide", "report_gap", "batch", "session_close"],
     control: ["pause", "resume", "step", "seed", "input", "click", "record", "replay", "replay_to_test", "capture_frames"],
-    test: ["scenario_test", "scenario_lint", "screenshot_compare"],
+    test: ["scenario_test", "scenario_lint", "screenshot_compare", "explore"],
     profile: ["profile", "perf_check"],
     mutate: ["mutate"],
 };
@@ -341,6 +371,8 @@ export const ANNOTATION_ROWS = {
     record: ["Record a session", false, true, false],
     replay: ["Replay a recording", false, true, true],
     replay_to_test: ["Recording to test", false, false, true],
+    explore: ["Explore for bugs", false, true, false],
+    report_gap: ["Draft an engine gap", false, false, false],
     scenario_test: ["Run scenario tests", false, true, true],
     scenario_lint: ["Lint a scenario", false, true, true],
     profile: ["Profile frames", false, false, true],
@@ -509,9 +541,13 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
         return answer;
     }
     /** An engine build without the bridge feature answers not-supported instead of "no such method". */
-    async function needFeature(session, feature) {
+    async function featuresOf(session) {
         if (!features.has(session)) features.set(session, (await bridge(session, "features")).value);
-        const have = features.get(session);
+        return features.get(session);
+    }
+    const hasFeature = async (session, feature) => (await featuresOf(session)).includes(feature);
+    async function needFeature(session, feature) {
+        const have = await featuresOf(session);
         if (!have.includes(feature)) throw fail("not-supported", `this engine build has no bridge feature "${feature}" (has: ${have.join(", ") || "none"}). Run npm run release:local in WebEngineTS, then reopen the scenario.`);
     }
     const checkRef = id => {
@@ -568,8 +604,8 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
         }
     }
 
-    /** Live lint data from the running scene. */
-    async function liveScan(session) {
+    /** Live lint data from the running scene, plus every scanned object's world pose; `cap` limits the objects read, `memory: false` skips the memory report. */
+    async function liveScan(session, { cap = MAX_SCANNED, memory = true } = {}) {
         const rows = [];
         const walkTree = (nodes, parent) => nodes.forEach(n => {
             rows.push({ id: n.id, name: n.name, parent, components: n.components ?? [] });
@@ -578,13 +614,16 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
         const tree = await bridge(session, "tree", {});
         walkTree(tree.value, null);
         const scales = {};
-        for (const r of rows.slice(0, MAX_SCANNED)) {
+        const worlds = {};
+        for (const r of rows.slice(0, cap)) {
             const got = await session.bridge("get", r.id);
-            if (got.ok) scales[r.id] = got.value.transform?.scale ?? got.value.world?.scale;
+            if (!got.ok) continue;
+            scales[r.id] = got.value.transform?.scale ?? got.value.world?.scale;
+            worlds[r.id] = got.value.world;
         }
-        const mem = await session.bridge("memory");
+        const mem = memory ? await session.bridge("memory") : null;
         const budgets = { textureBytes: Number(env.WETOOLS_LINT_TEXTURE_MB ?? 256) * 1048576, drawCalls: Number(env.WETOOLS_LINT_DRAWCALLS ?? 1500) };
-        return { findings: liveFindings({ rows, scales, memory: mem.ok ? mem.value : null, budgets }), scanned: Math.min(rows.length, MAX_SCANNED), truncated: rows.length > MAX_SCANNED || Boolean(tree.truncated) };
+        return { findings: liveFindings({ rows, scales, memory: mem?.ok ? mem.value : null, budgets }), worlds, scanned: Math.min(rows.length, cap), truncated: rows.length > cap || Boolean(tree.truncated) };
     }
 
     /** The checklist for one object: `get` for its data, `tree` for paths, `visible` for the inferred last check. */
@@ -617,7 +656,22 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
             const listed = seen.ok && seen.value.some(h => h.ref === value.ref);
             if (seen.ok) inView = listed || !seen.truncated ? listed : null;
         }
-        return { ref: value.ref, path: pathOf(value.ref) ?? (isRef ? value.name : id), ...visibilityChecks(value, { inactiveAncestor, inView }) };
+        const cameras = await hasFeature(session, "render-state") ? await activeCameras(session) : undefined;
+        return { ref: value.ref, path: pathOf(value.ref) ?? (isRef ? value.name : id), ...visibilityChecks(value, { inactiveAncestor, inView, cameras }) };
+    }
+
+    /** The cameras that can draw now (own and ancestors active, Camera component enabled) as {path, cullingMask}; at most CAMERA_SCAN are read. */
+    async function activeCameras(session) {
+        const hits = await session.bridge("query", { with: ["Camera"], limit: CAMERA_SCAN });
+        const out = [];
+        for (const hit of hits.ok ? hits.value : []) {
+            const got = await session.bridge("get", hit.ref);
+            if (!got.ok || !got.value.camera) continue;
+            const { active, activeInHierarchy, components = [], camera } = got.value;
+            const enabled = components.find(c => c.type === "Camera")?.fields?.enabled !== false;
+            if (active !== false && activeInHierarchy !== false && enabled) out.push({ path: hit.path, cullingMask: camera.cullingMask });
+        }
+        return out;
     }
 
     const writtenTests = new Set();
@@ -811,6 +865,55 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
             if (!answer.value.black || retried) return { png, retried, ...answer.value };
             retried = true;
             if (!state.paused) await session.frames(2);
+        }
+    }
+
+    /** One poll of what an explore or a replay watches: new error logs, page errors and, with `scan`, bad poses and live-lint errors. Answers the findings, oldest first. */
+    function createWatch(session) {
+        let seq;
+        return {
+            async poll(scan) {
+                const found = [];
+                const logs = await session.bridge("logs", seq);
+                if (logs.ok) {
+                    seq = logs.value.nextSeq;
+                    for (const e of logs.value.entries) {
+                        const kind = classifyLog(e);
+                        if (kind) found.push({ kind, message: firstLine(e.message) });
+                    }
+                }
+                for (const e of session.takePageErrors?.() ?? []) found.push({ kind: "exception", message: firstLine(e.message) });
+                if (scan) {
+                    const { findings, worlds } = await liveScan(session, { cap: EXPLORE_SCAN, memory: false });
+                    for (const [path, world] of Object.entries(worlds)) {
+                        const bad = badPose(path, world);
+                        if (bad) found.push({ ...bad, path });
+                    }
+                    for (const f of findings) if (f.severity === "error") found.push({ kind: "lint", message: firstLine(`${f.rule}: ${f.message}`), ...(f.path ? { path: f.path } : {}) });
+                }
+                return found;
+            },
+        };
+    }
+
+    /** Paths of the clickable UI objects (buttons, toggles, dropdowns, sliders). */
+    async function findButtons(session) {
+        const seen = new Set();
+        for (const type of CLICK_TYPES) {
+            const hits = await session.bridge("query", { with: [type], limit: 50 });
+            for (const h of hits.ok ? hits.value : []) seen.add(h.path);
+        }
+        return [...seen];
+    }
+
+    /** The text of every script of the scenario, for the keys it mentions; none when the source cannot be read again. */
+    async function scriptTexts(target) {
+        try {
+            const dir = !/^https?:/i.test(target) && statSync(target).isDirectory();
+            const src = openSource(target, dir ? null : (await readSource(target, { timeoutMs, env })).zip);
+            return src.names.filter(n => /(^|\/)scripts\/.+\.(ts|js|mjs)$/.test(n) && !n.endsWith(".d.ts")).map(n => src.text(n) ?? "");
+        } catch {
+            return []; // explore then plays without key actions
         }
     }
 
@@ -1038,6 +1141,15 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
             let next = 0;
             let cur = 0;
             let divergence = null;
+            const { expect } = rec;
+            const watch = expect ? createWatch(session) : null;
+            const scans = ["nan", "runaway", "lint"].includes(expect?.kind);
+            let reproduced = false;
+            if (expect?.kind === "spike") warnings.push("a spike depends on wall-clock time and is never reproduced by a replay");
+            const sees = list => list.some(f => f.kind === expect.kind && f.message === expect.message);
+            const poll = async scan => {
+                if (watch && !reproduced) reproduced = sees(await watch.poll(scan ?? scans));
+            };
             /** Compares every checkpoint up to `frame`; false once one differs. */
             const due = async frame => {
                 while (!divergence && next < rows.length && rows[next].f <= frame) {
@@ -1054,15 +1166,23 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
                     dt,
                     step: async (n, d) => {
                         const v = (await bridge(session, "step", n, d)).value;
+                        if (v.error && expect?.kind === "exception" && firstLine(v.error.message) === expect.message) reproduced = true;
                         return { frame: v.frame - base, error: v.error };
                     },
-                    nextStop: at => (next < rows.length && rows[next].f > at ? rows[next].f : Infinity),
-                    onFrame: frame => { cur = frame; return due(frame); },
+                    nextStop: at => Math.min(next < rows.length && rows[next].f > at ? rows[next].f : Infinity, expect ? (Math.floor(at / CHUNK_FRAMES) + 1) * CHUNK_FRAMES : Infinity),
+                    onFrame: async frame => {
+                        cur = frame;
+                        const ok = await due(frame);
+                        await poll();
+                        return ok && !reproduced;
+                    },
                 });
                 cur = done.cur;
                 return done.stopped;
             };
             let stopped = !(await due(0));
+            await poll(true);
+            stopped ||= reproduced;
             for (const ev of rec.events) {
                 if (stopped) break;
                 if (ev.f > cur) stopped = await run(ev.f, rec.dt);
@@ -1084,6 +1204,8 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
                     } else {
                         cur = (await bridge(session, "step", 0)).value.frame - base;
                         stopped = !(await due(cur));
+                        await poll();
+                        stopped ||= reproduced;
                     }
                 } else {
                     stopped = await run(cur + ev.args.n, ev.args.dt ?? rec.dt);
@@ -1091,7 +1213,9 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
             }
             const last = rows.at(-1)?.f ?? 0;
             if (!stopped && last > cur) await run(last, rec.dt);
-            const data = divergence ? { status: "diverged", frames: cur, firstDivergence: divergence } : { status: "pass", frames: cur, checkpoints: rows.length };
+            await poll(true);
+            const verdict = divergence ? { status: "diverged", frames: cur, firstDivergence: divergence } : { status: "pass", frames: cur, checkpoints: rows.length };
+            const data = expect ? { ...verdict, reproduced } : verdict;
             return { data: { ...data, ...(warnings.length ? { warnings } : {}) }, summary: { status: data.status, frames: cur } };
         },
 
@@ -1241,6 +1365,86 @@ export function createToolbox({ roots, timeoutMs = 60000, env = process.env, cre
             }
             const real = written.length ? dirname(written[0]) : base;
             return { data: { dir: real, files: written.length, frame, ffmpeg: ffmpegLine(real, every), ...(error ? { error } : {}) }, summary: { files: written.length, frame } };
+        },
+
+        async explore({ src, seed = DEFAULT_SEED, frames = EXPLORE_DEFAULT_FRAMES, actions = ACTION_KINDS, out = "explore", spikeFactor }) {
+            const dir = out.replace(/[\\/]+$/, "") || ".";
+            output.check(`${dir}/explore-check.json`);
+            const { session, load } = await open(src, state.session ? state.gpu : false, { seed, paused: true });
+            const failed = loadFailure(load);
+            if (failed) return { data: failed };
+            await needFeature(session, "time");
+            await needFeature(session, "input");
+            const target = state.src;
+            const base = (await bridge(session, "step", 0)).value.frame;
+            const dt = load.fixedDt ?? 1 / 60;
+            const canClick = await hasFeature(session, "click") && await hasFeature(session, "query");
+            const kinds = actions.filter(k => k !== "click" || canClick);
+            const keys = kinds.includes("key") ? scriptKeys(await scriptTexts(target), KEY_CODES) : [];
+            let buttons = kinds.includes("click") ? await findButtons(session) : [];
+            const rng = mulberry32(seed);
+            const watch = createWatch(session);
+            const events = [];
+            const times = [];
+            let cur = 0;
+            let chunks = 0;
+            const found = await watch.poll(true);
+            const stepN = async n => {
+                const v = (await bridge(session, "step", n)).value;
+                const at = v.frame - base;
+                if (at > cur) events.push({ f: cur, call: "step", args: { n: at - cur } });
+                cur = at;
+                if (v.error) found.push({ kind: "exception", message: firstLine(v.error.message) });
+            };
+            const send = async list => {
+                await bridge(session, "input", list);
+                events.push({ f: cur, call: "input", args: { events: list } });
+            };
+            while (!found.length && cur < frames) {
+                if (chunks > 0 && chunks % BUTTON_REFRESH === 0 && kinds.includes("click")) buttons = await findButtons(session);
+                const action = pickAction(rng, { kinds, keys, buttons, size: VIEWPORT });
+                if (action?.type === "key") {
+                    await send([{ type: "keydown", key: action.key }]);
+                    await stepN(action.hold);
+                    await send([{ type: "keyup", key: action.key }]);
+                } else if (action?.type === "pointer") {
+                    await send([{ type: "pointermove", x: action.x, y: action.y }]);
+                } else if (action?.type === "click") {
+                    try {
+                        const result = (await bridge(session, "click", action.id)).value;
+                        if (result.clicked) {
+                            const at = (await bridge(session, "step", 0)).value.frame - base;
+                            events.push({ f: cur, call: "click", args: { id: action.id } });
+                            cur = at;
+                        }
+                    } catch (e) {
+                        if (!(e instanceof AgentError) || e.code !== "not-found") throw e;
+                    }
+                }
+                const started = Date.now();
+                if (!found.length && cur < frames) await stepN(Math.min(CHUNK_FRAMES, frames - cur));
+                times.push(Date.now() - started);
+                chunks++;
+                found.push(...await watch.poll(chunks % SCAN_EVERY === 0 || cur >= frames));
+                if (spikeFactor && isSpike(times, spikeFactor)) found.push({ kind: "spike", message: `a ${CHUNK_FRAMES}-frame chunk took ${times.at(-1)} ms, more than ${spikeFactor}x the median` });
+            }
+            const findings = [];
+            const first = found[0];
+            if (first) {
+                const name = `${dir}/explore-${seed}-${first.kind}-f${cur}-${Date.now().toString(36)}.json`;
+                const doc = { version: FORMAT_VERSION, scenario: load.value.name, src: target, build: await buildStamp(session), seed, dt, checkpointEvery: DEFAULT_EVERY, events, checkpoints: [], expect: { kind: first.kind, message: first.message } };
+                findings.push({ ...first, frame: cur, replay: output.write(name, serializeRecording(doc)) });
+            }
+            return { data: { runs: 1, frames: cur, findings }, summary: { frames: cur, findings: findings.length } };
+        },
+
+        async report_gap({ title, found, evidence, workaround, file }) {
+            output.check(file);
+            if (!/\.md$/i.test(file)) throw badInput("file must end in .md");
+            const session = state.session && !state.session.lost ? state.session : null;
+            const build = session ? await buildStamp(session) : null;
+            const stamp = build ? `${build.version}${build.builtAt === undefined ? "" : ` (built ${build.builtAt})`}` : undefined;
+            return { data: { file: output.write(file, gapDraft({ title, found, evidence, workaround, build: stamp })) } };
         },
 
         async scenario_test({ src, name, names, include = "all", maxFrames, format = "json" }) {

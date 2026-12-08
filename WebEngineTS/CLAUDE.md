@@ -29,7 +29,6 @@ consume the engine; the engine never imports from or depends on any of them.
 | **ScenarioCreator** | Scenario *content* and the CLI that packages it. |
 | **WebEngineTSEditor** | The graphical editor — the future way to author scenarios. |
 | **testv/virtual-lab** | The platform students use: catalog, database, Docker. |
-| **WebEngineTS-Benchmarks** | Running benchmarks and performance testing. |
 
 - **ScenarioCreator** — build pipeline compiling scenario source in `Scenarios/` into
   distributable `.zip` archives (`ReleaseScenarios/`). Consumes the engine as a packed
@@ -45,10 +44,6 @@ consume the engine; the engine never imports from or depends on any of them.
   scenario catalog + viewer; it downloads scenario ZIPs and hands them to the engine's sandboxed
   player (`dist/player/`) through `WebEngineTS/player-host`; the engine runs in that frame, not in
   the page, and there is no import map on the platform page. Consumes the engine tarball.
-- **WebEngineTS-Benchmarks** — the reproducible benchmark suite: the `run.ts` harness, the
-  deterministic scenes, `aggregate.mjs`, the RUNBOOK and the recorded results. Moved
-  out of this repo on 2026-08-04. It runs over the standalone bundle in `engine/`, refreshed
-  the same way the other consumers are.
 
 Data flow: **engine → tarball / standalone bundle → consumers**. The scenario *runtime*
 (`src/engine/core/scenario/`) stays in the engine; scenario *content*, the *authoring UI* and
@@ -112,9 +107,7 @@ npm run size           # after a build: gzip size of the standalone bundle again
 npm run clean          # rm -rf dist
 ```
 
-- Benchmarks are **not built here**. The harness lives in the `WebEngineTS-Benchmarks` repo
-  and runs over the standalone bundle; refresh it with `npm run release:local` like any other
-  consumer.
+- Benchmarks are **not built here**; there is no benchmark harness in this repository.
 
 - Entry point: `src/engine/index.ts`
 - Build config: `rollup.config.mjs` + `tsconfig.build.json`
@@ -152,7 +145,7 @@ npm run clean          # rm -rf dist
 - Assets: `src/engine/core/assets/` — Resources API, LoadHandle
 - Diagnostics: `src/engine/core/diagnostics/` — MemoryProfiler (live overlay), Profiler (per-frame
   phase timings), Benchmark (percentiles + memory snapshot, JSON/CSV). Engine API; the harness
-  that drives them lives in WebEngineTS-Benchmarks.
+  that drives them is not part of this repository.
 - UI: `src/engine/core/ui/` — grouped by role, since the folder is now the largest here:
   - *Root & surface* — `Canvas` (2D overlay), `CanvasScaler`, `CanvasGroup` (subtree alpha /
     interactable / blocksRaycasts), `RectMask2D` (clips drawing **and** hit-testing).
@@ -338,7 +331,7 @@ Each step runs components first, then the active scenario.
   loaded at all. `tests/InstantiateGameObject.test.ts` imports `GameObject` without `Prefab`
   and is what catches a hook installed from the wrong side
 - **Single profiling system**: the measurement *primitives* (`MemoryProfiler`, `Profiler`,
-  `Benchmark`) are engine API; the *harness* that drives them lives in WebEngineTS-Benchmarks.
+  `Benchmark`) are engine API; the *harness* that drives them is not part of this repository.
   Nothing else may grow its own. Scenario content must never embed a benchmark harness or
   optimization toggles — the harness drives the optimizations via URL params and measures from
   the outside. A consumer that exposes diagnostics (the platform's overlay, say) must gate
@@ -394,8 +387,7 @@ Stage 1 (layout dirty flags → rotation/scale → layout groups) is next.
    (mean/median/p95/p99/max/stdDev) + memory snapshot (heap, GPU counts, estimated
    texture VRAM, draw calls, triangles) via rAF, with JSON/CSV export. The three benchmark
    scenes (procedural grid, high-poly model, Solar System) are deterministic, seeded and
-   asset-free. **They and the whole harness now live in WebEngineTS-Benchmarks** (moved
-   2026-08-04); only the `Benchmark` class itself is still here.
+   asset-free. **They and the whole harness left this repo** (2026-08-04, since removed from the project); only the `Benchmark` class itself is still here.
    For faithful, texture/VRAM-meaningful runs the harness loads the real ScenarioCreator
    ZIPs (`Benchscene2/3`) via `Application.loadScenarioFromUrl`. Scene 1 exposes the
    dirty-flag optimization via `?dirty=0/1`.

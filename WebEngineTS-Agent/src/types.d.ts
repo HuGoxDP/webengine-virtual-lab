@@ -23,6 +23,8 @@ export type Session = {
     load(src: string, options?: { withTests?: boolean; seed?: number; paused?: boolean }): Promise<R<LoadInfo, LoadErrorCode> & { fixedDt?: number }>;
     /** Resolves after `n` more engine frames; rejects with `code: "timeout"` past the session timeout. */
     frames(n: number): Promise<void>;
+    /** Uncaught page errors since the last call, oldest first. */
+    takePageErrors?(): { message: string; stack?: string }[];
     bridge<K extends BridgeMethod>(m: K, ...a: Parameters<WebEngineBridgeV1[K]>): Promise<Awaited<ReturnType<WebEngineBridgeV1[K]>>>;
     screenshot(type?: "png" | "jpeg"): Promise<Buffer>;
     /** Compares two PNGs in the page (YIQ delta, anti-aliasing tolerance); `expected` null only reports whether `actual` is all black. */

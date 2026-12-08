@@ -15,7 +15,6 @@ WebGL на TypeScript з Unity-подібним API, саму платформу
 | `virtual-lab/` | Платформа, якою користуються студенти: Express-бекенд, Angular-фронтенд, nginx, PostgreSQL, бекапи, LTI 1.3. **Це продакшен-стек Docker** |
 | `WebEngineTSEditor/` | Редактор сценаріїв (Angular), доступний за адресою `/editor/` |
 | `ScenarioCreator/` | Вміст сценаріїв і збирач ZIP-архівів |
-| `WebEngineTS-Benchmarks/` | Набір для вимірювання продуктивності рушія |
 | `WebEngineTS-Agent/` | Інструменти для ШІ-асистентів: запуск сценарію й читання логів, дерева сцени та знімків екрана |
 | `planning/` | Плани, дорожня карта, картки задач, журнал змін, реєстр прогалин рушія |
 | `.github/workflows/` | CI (перевірки та випуск) |
@@ -62,8 +61,7 @@ docker compose --profile seed run --rm seed   # наповнити порожн�
 лишаються публічними: [WebEngineTS](https://github.com/HuGoxDP/WebEngineTS),
 [virtual-lab](https://github.com/HuGoxDP/virtual-lab),
 [WebEngineTSEditor](https://github.com/HuGoxDP/WebEngineTSEditor),
-[ScenarioCreator](https://github.com/HuGoxDP/ScenarioCreator),
-[WebEngineTS-Benchmarks](https://github.com/HuGoxDP/WebEngineTS-Benchmarks);
+[ScenarioCreator](https://github.com/HuGoxDP/ScenarioCreator);
 плани — у [WebEngineClaude-shared](https://github.com/HuGoxDP/WebEngineClaude-shared)
 (тепер тека `planning/`). Назва `HuGoxDP/webengine-virtual-lab` тимчасова: університет
 робить власний форк.

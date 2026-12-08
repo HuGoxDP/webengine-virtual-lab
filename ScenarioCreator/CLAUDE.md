@@ -273,7 +273,7 @@ virtual-lab, whose archives are stale imports from Google Drive and are now stal
 these builds. The upload itself is a manual `/admin` step.
 
 [`docs/TASK-benchmark-archives.md`](docs/TASK-benchmark-archives.md) — the `TestScenarios/`
-archives, against the tracker in `WebEngineTS-Benchmarks/tasks/scenariocreator.md`. Three of that
+archives, against the benchmark-suite tracker (that suite is no longer part of this repository). Three of that
 suite's optimization flags had nothing to act on and the cause was here: Benchscene2's textures
 were embedded in its GLB, and Benchscene1's object count was welded into one archive. Both fixed,
 with the measurements recorded. The rebuilt ZIPs have deliberately **not** been copied into the

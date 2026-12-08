@@ -15,10 +15,8 @@ test("DW-4.1 the standalone bundle and its typings are delivered into WebEngineT
     assert.deepEqual(agent.files, ["WebEngineTS.standalone.js", "WebEngineTS.d.ts"]);
 });
 
-test("the Benchmarks target is unchanged and the Agent is not a tarball consumer", () => {
+test("the Agent is not a tarball consumer", () => {
     const plan = planTargets(parent, TGZ);
-    assert.equal(plan.bundleConsumers[0].name, "WebEngineTS-Benchmarks");
-    assert.equal(plan.bundleConsumers[0].dest, join(parent, "WebEngineTS-Benchmarks", "engine"));
     assert.ok(!plan.consumers.some(c => c.name === "WebEngineTS-Agent"));
 });
 

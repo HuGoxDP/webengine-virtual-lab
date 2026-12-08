@@ -10,7 +10,7 @@ import { main as wetools } from "../src/wetools.mjs";
 import { PNG, fakeToolbox, parse } from "./fakes.mjs";
 import { captureIo } from "./helpers.mjs";
 
-const CORE = ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "get_guide", "batch", "session_close"];
+const CORE = ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "get_guide", "report_gap", "batch", "session_close"];
 const CONTROL = ["step", "pause", "resume", "seed", "input", "click", "record", "replay", "replay_to_test", "capture_frames"];
 const names = toolbox => toolbox.tools.map(t => t.name);
 

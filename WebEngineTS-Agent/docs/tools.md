@@ -63,7 +63,7 @@ resources, then loop `scenario_build`, `scenario_run`, `scenario_test`), `debug-
 Every tool in `tools/list` carries MCP annotations: `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`. Read tools
 (`scene_tree`, `query`, `inspect`, `logs`, `screenshot`, `memory`, `visible`, `api_lookup`, `get_guide`, `scenario_build`) are
 read-only. Destructive (they replace or close the session, can overwrite a file, or change the scene): `scenario_open`, `scenario_run`, `batch`,
-`record`, `replay`, `scenario_test`, `scenario_lint`, `screenshot_compare` (it can replace a golden), `perf_check` (it can replace a baseline), `mutate` and `session_close`.
+`record`, `replay`, `scenario_test`, `scenario_lint`, `explore` (it replaces the session and writes replay files), `screenshot_compare` (it can replace a golden), `perf_check` (it can replace a baseline), `mutate` and `session_close`.
 A client can use the hints to decide what to ask the user about.
 
 ## Wrong calls
@@ -210,9 +210,12 @@ Refs can go to `inspect`, `click` and `screenshot {object}`.
 
 **`why: <path|ref>`** answers why one object is not seen, instead of the list (exclusive with `camera`, `limit`, `cursor`, `format`, `file`):
 `{ref, path, checks:[{id, ok, detail}], firstFailing?, unchecked?}`. Checks run in order: `inactive-self`, `inactive-parent` (detail names the
-nearest inactive ancestor's path), `zero-scale` (world scale with a 0, NaN or Infinity), then `outside-frustum`, which is inferred: all earlier
-checks pass but `visible` does not list the object (it is only added when they pass). `unchecked` lists the checks the bridge's serialized
-data cannot answer today: `renderer-disabled`, `layer-culled`, `transparent` (engine gap G12). They are never guessed. An unknown path or ref is `not-found`.
+nearest inactive ancestor's path), `zero-scale` (world scale with a 0, NaN or Infinity), `renderer-disabled` (every renderer on the object is disabled),
+`layer-culled` (the object's layer is excluded by the `cullingMask` of every active, enabled camera, found by `query`), `transparent` (every material has
+opacity 0; `transparent: true` with opacity above 0 is visible), then `outside-frustum`, which is inferred: all earlier
+checks pass but `visible` does not list the object (it is only added when they pass). An object without a renderer passes the three render checks.
+On an engine build without the bridge feature `render-state` (read once per session) `renderer-disabled`, `layer-culled` and `transparent` are listed
+in `unchecked` instead; they are never guessed. An unknown path or ref is `not-found`.
 
 ### `wait_frames {n | frames, pause?, timeScale?}`
 Lets `n` (1-600) engine frames pass; `frames` is an alias (the name `scenario_run` uses), exactly one of the two,
@@ -226,12 +229,18 @@ Returns an AI guide as plain text, exactly what `resources/read` returns for `we
 (and for `wetools`). `topic`: `scenario-guide`, `llms`, `unity-map`, `known-issues`, `tools`. An unreadable engine doc is `not-found`
 (run `npm run docs:ai` in WebEngineTS or set `WETOOLS_API_JSON`).
 
+### `report_gap {title, found, evidence, workaround?, file}`
+Writes a markdown draft of an engine gap: the row for the Open table of `ENGINE-GAPS.md` (`| # | Gap | Found in | Found against | Detail |`) and the detail
+entry (found in, evidence, what the consumer does instead). It never edits `ENGINE-GAPS.md`: you re-verify the gap against the current build, then add it.
+`file` is a `.md` path inside an allowed folder (relative to the first; `bad-input` outside or for another extension; an existing file is replaced only
+if these tools wrote it). "Found against" is the engine build of the open session, else marked unknown. Answers `{file}`.
+
 ### `batch {calls, stopOnError?}`
 Runs up to 25 `{tool, args}` calls in order on the one session and answers `{results:[{tool, ok, result?|error?}]}`: `result` is the
 tool's JSON (the plain text for `format: "text"` calls and `get_guide`), `error` its `{code, message}`. A failing call is its own row and the
 rest run, unless `stopOnError` (the results then end at the failing row). A tool of a group that is off is a `not-found` row. Images
 of `screenshot` rows follow the text (`images: 1` on the row; at most 8 screenshot calls). Refused as `bad-input` before anything runs: more than 25 calls, and
-`batch`, `session_close`, `scenario_open`, `scenario_run`, `record`, `replay` and `perf_check` inside a batch (`scenario_open`, `scenario_run`, `replay`, `perf_check` and `record start` replace the session, `session_close` ends it, and `record` is refused as a whole, `stop` included). Two things are called batch. The MCP tool `batch` (and `wetools batch '<json>'`, which calls it) refuses the tools above. `wetools batch` without an argument is the stdin-lines mode below: it calls every tool directly on one shared session, so `record`, `replay`, `perf_check` and `scenario_open` all work there, in any order.
+`batch`, `session_close`, `scenario_open`, `scenario_run`, `record`, `replay`, `perf_check` and `explore` inside a batch (`scenario_open`, `scenario_run`, `replay`, `perf_check`, `explore` and `record start` replace the session, `session_close` ends it, and `record` is refused as a whole, `stop` included). Two things are called batch. The MCP tool `batch` (and `wetools batch '<json>'`, which calls it) refuses the tools above. `wetools batch` without an argument is the stdin-lines mode below: it calls every tool directly on one shared session, so `record`, `replay`, `perf_check` and `scenario_open` all work there, in any order.
 
 ### `api_lookup {query, limit?}`
 Searches the engine API reference. All words must match a symbol's name, path or summary; exact and prefix name
@@ -304,12 +313,14 @@ Not covered: `Math.random`, wall-clock time, real (human) DOM input. The file:
  "checkpoints":[{"f":30,"path":"Sphere","position":[x,y,z],"rotation":[x,y,z,w],"scale":[x,y,z],"active":true}]}
 ```
 `dt` is the default step; a `step` with its own `dt` carries it in its args. `active` is optional (files written before it still read; version stays 1).
+A file written by `explore` has no checkpoints and an optional top-level `expect: {kind, message}`: the finding it reproduces.
 
 ### `replay {src, file}` [time]
 Reopens `src` with the recording's seed, paused at frame 0 (replaces the open session), applies each event at its frame under `step` and
 compares every checkpoint **exactly**. Answers `{status:"pass", frames, checkpoints}` or `{status:"diverged", frames, firstDivergence:{f, path,
 field, expected, actual}}` where `field` is `position.x`, `rotation.w`, `scale.y`, `active` (switched on or off differently), `exists` (the object is missing, or new) or `click` (the
-click was refused). `warnings` names an engine build or fixed timestep that differs from the recording's. `bad-input`: a file of another scenario
+click was refused). A file with `expect` (saved by `explore`) also answers `reproduced: true|false`: the same finding kind and message was seen while replaying
+(the replay stops there; `spike` is never reproduced, with a warning). `warnings` names an engine build or fixed timestep that differs from the recording's. `bad-input`: a file of another scenario
 (both names are in the message), another schema version, a file that is not a recording, or outside the allowed folders. Refused inside a `batch`.
 A recording lives as long as the build that made it: a different engine build can legitimately diverge.
 
@@ -360,6 +371,21 @@ earlier state is restored. All tests share one loaded scenario, so a test sees w
 - `names` runs only those tests (in scenario order); `name` and `names` together are `bad-input`. `include: "failing"` lists only the tests
   that did not pass; `passed` / `failed` still count the whole run.
 - A `name` that is not a test: `not-found` listing the tests. A ScenarioCreator without `--with-tests`: `launch-failed`.
+
+### `explore {src, seed?, frames?, actions?, out?, spikeFactor?}` [time, input]
+Plays a scenario at random to find bugs. It reopens `src` seeded (`seed`, default 1) and paused, like `record start` (replaces the open session), and runs
+`frames` frames (1-20000, default 600; `bad-input` outside) in chunks of 10. Each chunk starts with one random action chosen by a PRNG seeded from `seed`:
+a key from the engine's KeyCode list that the scenario's scripts mention (`key`, held 1-3 frames), a click on a button, toggle, dropdown or slider found by
+`query` (`click`), or a pointer move (`pointer`); `actions` picks the kinds (default all). A scenario with no UI and no key references still runs
+(pointer moves and steps). After each chunk it checks: new bridge log entries of level `exception` or `error` (an `error` entry saying a callback threw is an
+`exception`, any other is a `console-error`) and uncaught page errors; a world position that is NaN (`nan`) or beyond 1e6 (`runaway`); live-lint findings of severity `error`
+(`lint`, scanned every third chunk and at frame 0 and the end, at most 200 objects); and, only with `spikeFactor` (1.1-1000), a chunk's frame time above that many
+times the median (`spike`; wall-clock noisy, chunks under 5 ms never count). The first finding ends the run and is written as a replay file
+`<out>/explore-<seed>-<kind>-f<frame>-<id>.json` (`out` default `explore`, inside an allowed folder; never over a file these tools did not write; checked before the run).
+A finding on frame 0 gives a replay with no events. Answers `{runs:1, frames, findings:[{kind, frame, message, path?, replay}]}` (`findings` empty when the run is clean);
+`message` is the first line only. A scenario that fails to load answers `status: load-failed` or `build-failed` like `scenario_open`. The same seed and options give the same run.
+Not covered: several runs in one call, shrinking a failing input. Replay files that hold pointer moves cannot become tests: `replay_to_test` refuses pointer input.
+Refused inside a `batch`. `wetools` exits 1 when it finds something or fails to load.
 
 ### `screenshot_compare {name, camera?, object?, threshold?, maxDiffPercent?, update?}` [capture2]
 Use when a change must not alter how the scene looks; not when you only want to see the frame (`screenshot`).
