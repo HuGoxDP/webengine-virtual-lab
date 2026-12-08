@@ -19,11 +19,14 @@ export type R<T, C extends string = string> =
 export type BridgeMethod = Exclude<keyof WebEngineBridgeV1, "version">;
 
 export type Session = {
-    load(src: string, options?: { withTests?: boolean }): Promise<R<LoadInfo, LoadErrorCode>>;
+    /** `seed` is applied before the scenario loads; `paused` leaves the loop held at frame 0 (no wall-clock frame runs). `fixedDt` is `Time.fixedDeltaTime`. */
+    load(src: string, options?: { withTests?: boolean; seed?: number; paused?: boolean }): Promise<R<LoadInfo, LoadErrorCode> & { fixedDt?: number }>;
     /** Resolves after `n` more engine frames; rejects with `code: "timeout"` past the session timeout. */
     frames(n: number): Promise<void>;
     bridge<K extends BridgeMethod>(m: K, ...a: Parameters<WebEngineBridgeV1[K]>): Promise<Awaited<ReturnType<WebEngineBridgeV1[K]>>>;
     screenshot(type?: "png" | "jpeg"): Promise<Buffer>;
+    /** Compares two PNGs in the page (YIQ delta, anti-aliasing tolerance); `expected` null only reports whether `actual` is all black. */
+    diffImages(expected: Buffer | null, actual: Buffer, options?: { threshold?: number }): Promise<R<{ width: number; height: number; black: boolean; diffPixels?: number; diffPng?: string; sizeMismatch?: { expected: { width: number; height: number }; actual: { width: number; height: number } } }, "error">>;
     /** True once the browser has gone away (crash or kill); every later call fails. */
     readonly lost: boolean;
     /** The browser that started: "msedge", "chromium", another channel name, or "custom" (WETOOLS_BROWSER_PATH). */

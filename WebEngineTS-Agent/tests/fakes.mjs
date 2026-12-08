@@ -58,9 +58,10 @@ export function fakeSession(over = {}) {
                 case "tree": return { ok: true, value: session.tree, ...(session.treeTruncated ? { truncated: true } : {}) };
                 case "get": return fakeGet(session.tree, args[0]);
                 case "query": return fakeQuery(session.tree, args[0]);
-                case "features": return { ok: true, value: ["query", "ref", "pose", "scenario", "time", "input", "click", "visible", "capture2", "test", "profile", "write"] };
+                case "features": return { ok: true, value: ["query", "ref", "pose", "scenario", "time", "random", "input", "click", "visible", "capture2", "test", "profile", "write"] };
                 case "pause": case "resume": return { ok: true, value: { frame: 7 } };
                 case "step": return { ok: true, value: { frame: 7 + args[0], ran: args[0] } };
+                case "seed": return { ok: true, value: { seed: args[0] } };
                 case "timeScale": return { ok: true, value: { timeScale: args[0] ?? 1 } };
                 case "input": return { ok: true, value: { queued: args[0].length } };
                 case "click": return { ok: true, value: { clicked: true, at: { x: 1, y: 2 } } };
@@ -74,6 +75,12 @@ export function fakeSession(over = {}) {
             }
         },
         async screenshot(type) { calls.push(["screenshot", type]); if (session.screenshotError) throw session.screenshotError; return PNG; },
+        /** Pixels are not decoded: two buffers are "the same" when their bytes are. */
+        async diffImages(expected, actual) {
+            calls.push(["diffImages", expected === null ? null : expected.length, actual.length]);
+            const same = expected === null || expected.equals(actual);
+            return { ok: true, value: { width: 8, height: 6, black: false, ...(expected === null ? {} : { diffPixels: same ? 0 : 3 }), ...(same || expected === null ? {} : { diffPng: PNG.toString("base64") }) } };
+        },
         async close() { session.closed++; },
         ...over,
     };

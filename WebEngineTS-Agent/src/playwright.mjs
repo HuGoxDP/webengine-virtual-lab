@@ -15,14 +15,19 @@ export function candidateDirs(startDir, env = process.env) {
     return dirs;
 }
 
+/** Where Playwright lives: `dir` is the e2e/ folder that has it (null when none), `dirs` every place looked at. */
+export function findPlaywright(startDir, env = process.env) {
+    const dirs = candidateDirs(startDir, env);
+    return { dir: dirs.find(dir => existsSync(join(dir, MANIFEST))) ?? null, dirs };
+}
+
 /** The `playwright` module, or throws an Error whose message carries the install hint. */
 export function loadPlaywright(startDir, env = process.env) {
-    const dirs = candidateDirs(startDir, env);
-    const found = dirs.find(dir => existsSync(join(dir, MANIFEST)));
-    if (!found) {
+    const { dir, dirs } = findPlaywright(startDir, env);
+    if (!dir) {
         throw new Error(
             "Playwright not found. Looked in:\n" + dirs.map(d => `  ${d}`).join("\n") +
             "\nClone virtual-lab next to this repo and run `npm ci` in virtual-lab/e2e, or set PLAYWRIGHT_E2E_DIR.");
     }
-    return createRequire(join(found, "package.json"))("playwright");
+    return createRequire(join(dir, "package.json"))("playwright");
 }

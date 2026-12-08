@@ -1,7 +1,7 @@
 // Shared test plumbing: a stored-ZIP writer and scenario fixtures that need no compiler.
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { crc32 } from "node:zlib";
 
 /** Tests that need a real browser skip when `WETOOLS_BROWSER=0`. */
@@ -48,12 +48,12 @@ export function zip(files) {
     return Buffer.concat([...parts, centralBytes, end]);
 }
 
-const MANIFEST = JSON.stringify({
+export const MANIFEST = JSON.stringify({
     manifestVersion: "1.0", id: "fixture", name: "Fixture", version: "1.0.0",
     entryPoint: "Main.js", assets: [], metadata: { scripts: ["scripts/Main.js"] },
 });
 
-const scenario = awakeBody => `import { ScenarioBehaviour, GameObject, Camera, DirectionalLight, MeshFilter, MeshRenderer, Mesh, StandardMaterial, Debug, Vector3, ScriptableBehaviour, Time } from "WebEngineTS";
+const scenario = awakeBody => `import { ScenarioBehaviour, GameObject, Camera, DirectionalLight, MeshFilter, MeshRenderer, Mesh, StandardMaterial, Debug, Vector3, ScriptableBehaviour, Time, Random, Input, KeyCode } from "WebEngineTS";
 export default class Main extends ScenarioBehaviour {
     async awake() {
 ${awakeBody}
@@ -70,7 +70,7 @@ const CUBE = `
         cube.addComponent(MeshRenderer).sharedMaterial = new StandardMaterial();
         Debug.log("fixture ready");`;
 
-const fixture = body => zip({ "manifest.json": MANIFEST, "scripts/Main.js": scenario(body) });
+export const fixture = body => zip({ "manifest.json": MANIFEST, "scripts/Main.js": scenario(body) });
 
 export const FIXTURES = {
     ok: () => fixture(CUBE),
@@ -89,6 +89,10 @@ export const FIXTURES = {
         Debug.log("timeScale=" + Time.timeScale);`),
     logsTimeScale: () => fixture(`${CUBE}
         Debug.log("timeScale=" + Time.timeScale);`),
+    // logs one Random value per Space press
+    logsRandomOnSpace: () => fixture(`${CUBE}
+        class Roll extends ScriptableBehaviour { update() { if (Input.getKeyDown(KeyCode.Space)) Debug.log("roll " + Random.value); } }
+        cube.addComponent(Roll);`),
     neverLoads: () => fixture(`        await new Promise(() => {});`),
     // 450 extra objects under one parent, for paging.
     manyObjects: () => fixture(`${CUBE}
@@ -145,4 +149,14 @@ export async function until(fn, ms = 10_000) {
     const end = Date.now() + ms;
     while (!fn() && Date.now() < end) await new Promise(r => setTimeout(r, 200));
     return fn();
+}
+
+/** A scenario folder on disk from { relative/path: text }; returns its path. */
+export function writeFolder(files) {
+    const dir = tempDir();
+    for (const [name, text] of Object.entries(files)) {
+        mkdirSync(dirname(join(dir, name)), { recursive: true });
+        writeFileSync(join(dir, name), text);
+    }
+    return dir;
 }

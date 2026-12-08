@@ -385,3 +385,28 @@ describe("DW-2.7 dependencies", () => {
         assert.equal(pkg.peerDependencies, undefined);
     });
 });
+
+describe("wetools exit codes of failing gate verdicts", () => {
+    const stub = data => ({ tools: [], call: async () => ({ content: [{ type: "text", text: JSON.stringify(data) }] }), close: async () => {} });
+    const exit = async (tool, data) => wetools([tool, "{}"], { ...captureIo(), stdin: new PassThrough().end(), createToolboxFn: () => stub(data) });
+    const cases = [
+        ["replay", { status: "pass" }, { status: "diverged" }],
+        ["perf_check", { status: "pass" }, { status: "fail" }],
+        ["screenshot_compare", { status: "pass" }, { status: "fail" }],
+        ["scenario_test", { status: "pass" }, { status: "fail" }],
+        ["scenario_test", { status: "pass" }, { status: "build-failed" }],
+        ["scenario_lint", { findings: [{ severity: "warn" }] }, { findings: [{ severity: "warn" }, { severity: "error" }] }],
+    ];
+    for (const [tool, good, bad] of cases) {
+        test(`${tool} exits 0 on ${JSON.stringify(good).slice(0, 30)} and 1 on ${JSON.stringify(bad).slice(0, 30)}`, async () => {
+            assert.equal(await exit(tool, good), 0);
+            assert.equal(await exit(tool, bad), 1);
+        });
+    }
+    test("a failing gate in wetools batch makes the exit 1 and stops the batch", async () => {
+        const io = captureIo();
+        const code = await wetools(["batch"], { ...io, stdin: lines({ tool: "perf_check", args: {} }, { tool: "replay", args: {} }), createToolboxFn: () => stub({ status: "fail" }) });
+        assert.equal(code, 1);
+        assert.equal(io.out.join("").trim().split(String.fromCharCode(10)).length, 1);
+    });
+});

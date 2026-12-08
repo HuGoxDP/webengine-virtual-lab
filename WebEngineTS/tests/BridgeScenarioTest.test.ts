@@ -187,6 +187,67 @@ describe("bridge: ScenarioTest, profile, gated writes", () => {
             expect(r.failure.stack).toContain("BridgeScenarioTest.test");
         });
 
+        describe("DW-1 waitFor", () => {
+            test("DW-1.1 returns the frames waited when the predicate turns true", async () => {
+                hero();
+                let got = -1;
+                ScenarioTest.define("w", async t => { got = await t.waitFor(() => log.updates >= 4); });
+                const r = ok<any>(await bridge.runTest("w"));
+                expect(r.status).toBe("pass");
+                expect(got).toBe(4);
+                expect(r.frames).toBe(4);
+            });
+
+            test("DW-1.1 an already true predicate waits 0 frames", async () => {
+                let got = -1;
+                ScenarioTest.define("w0", async t => { got = await t.waitFor(() => true); });
+                const r = ok<any>(await bridge.runTest("w0"));
+                expect([r.status, r.frames, got]).toEqual(["pass", 0, 0]);
+            });
+
+            test("DW-1.1 fails with the label and frame count at maxFrames", async () => {
+                ScenarioTest.define("wf", async t => { await t.waitFor(() => false, { maxFrames: 5, label: "door open" }); });
+                const r = ok<any>(await bridge.runTest("wf"));
+                expect(r.status).toBe("fail");
+                expect(r.failure.message).toBe('waitFor "door open" not true after 5 frames');
+                expect(r.frames).toBe(5);
+            });
+
+            test("DW-1.1 maxFrames 0 checks once and the default label is used", async () => {
+                ScenarioTest.define("wz", async t => { await t.waitFor(() => false, { maxFrames: 0 }); });
+                const r = ok<any>(await bridge.runTest("wz"));
+                expect(r.failure.message).toBe('waitFor "condition" not true after 0 frames');
+            });
+
+            test("DW-1.4 the run budget wins over a larger maxFrames: timeout", async () => {
+                ScenarioTest.define("wt", async t => { await t.waitFor(() => false, { maxFrames: 100 }); });
+                const r = ok<any>(await bridge.runTest("wt", { maxFrames: 7 }));
+                expect(r.status).toBe("timeout");
+                expect(r.frames).toBe(7);
+            });
+
+            test("DW-1.4 a throwing predicate is error", async () => {
+                ScenarioTest.define("wb", async t => { await t.waitFor(() => { throw new RangeError("bad"); }); });
+                const r = ok<any>(await bridge.runTest("wb"));
+                expect(r.status).toBe("error");
+                expect(r.failure.message).toBe("RangeError: bad");
+            });
+
+            test("DW-1.4 a non-function predicate is fail", async () => {
+                ScenarioTest.define("wn", async t => { await t.waitFor(5 as any); });
+                const r = ok<any>(await bridge.runTest("wn"));
+                expect(r.status).toBe("fail");
+                expect(r.failure.message).toContain("predicate must be a function");
+            });
+
+            test("a bad maxFrames is error", async () => {
+                ScenarioTest.define("wm", async t => { await t.waitFor(() => true, { maxFrames: -1 }); });
+                ScenarioTest.define("wm2", async t => { await t.waitFor(() => true, { maxFrames: 1.5 }); });
+                expect(ok<any>(await bridge.runTest("wm")).status).toBe("error");
+                expect(ok<any>(await bridge.runTest("wm2")).status).toBe("error");
+            });
+        });
+
         test("DW-3.1 the frame cap is status timeout, with the frames used", async () => {
             ScenarioTest.define("forever", async t => { for (;;) await t.frames(10); });
             const r = ok<any>(await bridge.runTest("forever", { maxFrames: 25 }));

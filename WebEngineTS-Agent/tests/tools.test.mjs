@@ -21,11 +21,11 @@ import { PNG, bigTree, fakeSession, fakeToolbox, parse, workspace } from "./fake
 import { FIXTURES, captureIo, tempDir } from "./helpers.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const TOOLS = ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "session_close"];
+const TOOLS = ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "get_guide", "batch", "session_close"];
 const SESSION_TOOLS = ["scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "session_close"];
 const VALID = {
     scenario_build: { src: "ok.zip" }, scenario_open: { src: "ok.zip" }, scenario_run: { src: "ok.zip", frames: 3, shots: [0, 2] },
-    scene_tree: {}, query: { name: "Cube" }, inspect: { id: "Cube" }, logs: {}, screenshot: {}, memory: {}, visible: {}, wait_frames: { n: 2 }, api_lookup: { query: "Vector3" }, session_close: {},
+    scene_tree: {}, query: { name: "Cube" }, inspect: { id: "Cube" }, logs: {}, screenshot: {}, memory: {}, visible: {}, wait_frames: { n: 2 }, api_lookup: { query: "Vector3" }, get_guide: { topic: "tools" }, batch: { calls: [{ tool: "memory" }] }, session_close: {},
 };
 // One bad argument set per tool: wrong type, out of range, unknown key, missing required.
 const INVALID = {
@@ -41,6 +41,8 @@ const INVALID = {
     visible: [{ limit: 0 }, { limit: 1001 }, { format: "xml" }, { camera: "" }, { nope: 1 }],
     wait_frames: [{}, { n: 0 }, { n: 601 }, { n: 1.5 }, { frames: 0 }, { n: 2, frames: 2 }],
     api_lookup: [{}, { query: "" }, { query: "x", limit: 0 }, { query: "x", limit: 51 }],
+    get_guide: [{}, { topic: "nope" }, { topic: "tools", extra: 1 }],
+    batch: [{}, { calls: [] }, { calls: [{ tool: "memory" }, 5] }, { calls: [{}] }, { calls: [{ tool: "memory" }], stopOnError: "maybe" }],
     session_close: [{ force: true }],
 };
 

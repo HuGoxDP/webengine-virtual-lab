@@ -92,6 +92,22 @@ export class TestContext {
         this._step(n);
     }
 
+    /**
+     * Runs one frame at a time until `predicate()` is true; resolves with the frames waited (0 when it is already true).
+     * Fails the test after `maxFrames` (default 600) frames; the run's own frame budget still ends it as a timeout first.
+     */
+    public async waitFor(predicate: () => boolean, opts: { maxFrames?: number; label?: string } = {}): Promise<number> {
+        if (typeof predicate !== "function") throw new TestFailure("waitFor(predicate): predicate must be a function.", { expected: "function", actual: typeof predicate });
+        const { maxFrames = 600, label = "condition" } = opts;
+        if (!Number.isInteger(maxFrames) || maxFrames < 0) throw new Error("waitFor: maxFrames must be an integer >= 0.");
+        for (let waited = 0; ; waited++) {
+            await this._pace();
+            if (predicate()) return waited;
+            if (waited >= maxFrames) throw new TestFailure(`waitFor "${label}" not true after ${waited} frames`, { expected: true, actual: false });
+            this._step(1);
+        }
+    }
+
     /** Holds `key` (a KeyCode value such as "Space") for `hold` frames, then releases it for one. */
     public async press(key: string, hold = 1): Promise<void> {
         if (!Number.isInteger(hold) || hold < 1) throw new Error("press(key, hold): hold must be an integer >= 1.");

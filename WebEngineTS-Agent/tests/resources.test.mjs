@@ -30,13 +30,13 @@ async function connect(dir, clientOptions = {}) {
 }
 
 describe("DW-6.1 MCP resources and prompts", () => {
-    test("DW-6.1 lists 5 resources and 1 prompt", async () => {
+    test("DW-6.1 lists 5 resources and the prompts", async () => {
         const client = await connect(docsDir());
         const { resources } = await client.listResources();
         assert.deepEqual(resources.map(r => r.uri), ["scenario-guide", "llms", "unity-map", "known-issues", "tools"].map(n => `webengine://docs/${n}`));
         for (const r of resources) assert.ok(r.description && r.mimeType, r.uri);
         const { prompts } = await client.listPrompts();
-        assert.deepEqual(prompts.map(p => p.name), ["write-scenario"]);
+        assert.deepEqual(prompts.map(p => p.name), ["write-scenario", "debug-invisible", "frame-spike", "leak-after-reload", "write-test", "play-test"]);
     });
 
     test("DW-6.1 reading each resource returns the current doc", async () => {

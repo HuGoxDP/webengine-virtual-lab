@@ -63,14 +63,19 @@ is cleaned (browser included) by the next launch. An idle session is closed afte
 
 The same `Session` as a stdio MCP server (`bin/webengine-mcp.mjs`, server id `webengine`) and as a CLI
 (`bin/wetools.mjs`): `scenario_build`, `scenario_open`, `scenario_run`, `scene_tree`, `query`, `inspect`, `logs`,
-`screenshot`, `memory`, `visible`, `wait_frames`, `api_lookup`, `session_close`. These core tools run and observe, they
-never change a running scenario. `--caps control` (or `WETOOLS_CAPS=control`) adds `pause`, `resume`, `step`, `input` and `click` to drive it
-deterministically; `--caps test` adds `scenario_test` (runs the scenario's `tests/*.ts`, failures with `tests/File.ts:line`), `--caps profile` adds `profile` (a compact frame-time summary) and `--caps mutate` adds `mutate` (changes the live scene; off by default); `screenshot` takes `camera`, `object` and a size for a small picture of one thing. `scene_tree`/`query`/`inspect` take refs, `format:"text"` and `file`; errors carry `source {file,line,col}`; `api_lookup` hits carry `signature` and `knownIssue`. Add the server to a client with `.mcp.example.json` (copy it to the workspace
+`screenshot`, `memory`, `visible`, `wait_frames`, `api_lookup`, `get_guide`, `batch`, `session_close`. These core tools run and observe, they
+never change a running scenario. `--caps control` (or `WETOOLS_CAPS=control`) adds `pause`, `resume`, `step`, `seed`, `input` and `click` to drive it, and `record`, `replay` and `replay_to_test` (a play session as a replayable file, then as a test), and `capture_frames` (numbered PNGs of the paused scene plus an ffmpeg line)
+deterministically; `--caps test` adds `scenario_test` (runs the scenario's `tests/*.ts`, failures with `tests/File.ts:line`; `include:"failing"`, `names`) and `scenario_lint` (static and live scene rules with stable ids); `visible {why}` explains why one object is not seen, `--caps test` also has `screenshot_compare`, which gates the scene against a golden image (`tests/__golden__/`, pixel diff in the page); `--caps profile` adds `profile` (a compact frame-time summary) and `perf_check` (a baseline gate: draw calls, triangles, textures, VRAM, frame times) and `--caps mutate` adds `mutate` (changes the live scene; off by default); `screenshot` takes `camera`, `object` and a size for a small picture of one thing. `scene_tree`/`query`/`inspect` take refs, `format:"text"` and `file`; errors carry `source {file,line,col}`; `api_lookup` hits carry `signature` and `knownIssue`. Add the server to a client with `.mcp.example.json` (copy it to the workspace
 `.mcp.json`). `src` is limited to the allowed roots (default: the folder that holds this repo; `--root`,
-`WETOOLS_ROOTS`) or an http(s) URL. The server also lists the engine's AI docs as MCP resources (`webengine://docs/...`) and a `write-scenario` prompt. Schemas, errors and examples: `docs/tools.md`. Verified runs from Claude
+`WETOOLS_ROOTS`) or an http(s) URL. The server also lists the engine's AI docs as MCP resources (`webengine://docs/...`) and six task prompts (`write-scenario`, `debug-invisible`, `frame-spike`, `leak-after-reload`, `write-test`, `play-test`). Tools carry MCP annotations and answer a misspelled argument, enum value or key with the closest valid name. Schemas, errors and examples: `docs/tools.md`. Verified runs from Claude
 Code and opencode: `docs/transcripts/`.
 
-`wetools` exits 1 when a scenario tool reports a status other than ok; `batch` stops at the first failure (`--keep-going` to continue).
+`wetools doctor` checks the install (engine bundle and its build, Playwright, browser, ScenarioCreator, `api.json`) and prints
+one fix line per failure; exit 1 when the engine, Playwright or the browser is missing (`--no-launch` skips the browser start).
+
+P3 workflow: `scenario_lint`, then `scenario_open` / `scenario_run`, `record` / `replay` (`replay_to_test`), `screenshot_compare` / `perf_check`, and `scenario_test` last.
+
+`wetools` exits 1 when a scenario tool reports a status other than ok or a gate fails (`replay` diverged, `perf_check` / `screenshot_compare` / `scenario_test` not pass, `scenario_lint` with an error finding). Each `wetools` call is its own process: a stateful sequence (`record` start, actions, stop; `screenshot_compare` after a setup) goes through `wetools batch` (JSON lines on stdin, one session), not the MCP `batch` tool, which refuses `record`, `replay` and `perf_check`. `perf_check` and `screenshot_compare` take 10-60 s. `wetools batch` stops at the first failure (`--keep-going` to continue).
 Numbers and booleans may be sent as strings (`"60"`, `"true"`). A folder unchanged since the last build/open/run is not packed again.
 
 Env knobs: `WETOOLS_SCENARIO_CREATOR`, `WETOOLS_BROWSER_PATH`, `WETOOLS_BROWSER=0` (tests), `WETOOLS_ROOTS`,

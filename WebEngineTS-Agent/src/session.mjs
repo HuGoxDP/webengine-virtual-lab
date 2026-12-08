@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BRIDGE_METHODS, VIEWPORT } from "./host.mjs";
 import { launchContext } from "./launch.mjs";
+import { PAGE_DIFF } from "./pixeldiff.mjs";
 import { loadPlaywright } from "./playwright.mjs";
 import { timeoutHint } from "./report.mjs";
 import { startServer } from "./server.mjs";
@@ -313,7 +314,7 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
         browser,
         get lost() { return lost; },
 
-        async load(src, { withTests = false } = {}) {
+        async load(src, { withTests = false, seed, paused = false } = {}) {
             let source;
             try {
                 source = await readSource(src, { timeoutMs, env, withTests });
@@ -335,7 +336,7 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
             const started = Date.now();
             const left = () => timeoutMs - (Date.now() - started);
             try {
-                const loaded = await guard(page.evaluate(() => window.__agent.load()), timeoutMs);
+                const loaded = await guard(page.evaluate(opts => window.__agent.load(opts), { seed, paused }), timeoutMs);
                 if (loaded === SLOW || loaded === STALL) return timeoutFail("load", "the scenario did not finish loading", loaded, timeoutMs);
                 if (!loaded.ok) {
                     const { stack, source: at } = mapper.map(loaded.stack);
@@ -343,10 +344,13 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
                 }
                 timings.loadMs = Date.now() - started;
 
+                const info = { name: loaded.name, source: source.kind, scripts: loaded.scripts, loadMs: Math.round(loaded.loadMs) };
+                // A paused loop renders no frame until the first step.
+                if (paused) return { ok: true, value: info, fixedDt: loaded.fixedDt };
                 const frameMs = await guard(page.evaluate(() => window.__agent.firstFrame()), left());
                 if (frameMs === SLOW || frameMs === STALL) return timeoutFail("first-frame", "the scenario rendered no frame", frameMs, timeoutMs);
                 timings.firstFrameMs = Math.round(frameMs);
-                return { ok: true, value: { name: loaded.name, source: source.kind, scripts: loaded.scripts, loadMs: Math.round(loaded.loadMs) } };
+                return { ok: true, value: info, fixedDt: loaded.fixedDt };
             } catch (e) {
                 return fail("load-error", `the page stopped answering: ${errorText(e)}`);
             }
@@ -383,6 +387,19 @@ export async function createSession({ gpu = false, timeoutMs = 60000, stallMs, e
             } catch (e) {
                 stuck = true;
                 throw asAgentError(e);
+            }
+        },
+
+        /** Decodes PNGs and compares them in the page; `expected` null only analyses `actual`. Answers {ok, value} like the bridge. */
+        async diffImages(expected, actual, { threshold = 0.1 } = {}) {
+            if (killed) return fail("error", "diffImages: the browser was killed");
+            try {
+                const args = { expected: expected === null ? null : expected.toString("base64"), actual: actual.toString("base64"), threshold };
+                const answer = await guard(page.evaluate(`(${PAGE_DIFF})(${JSON.stringify(args)})`), limit());
+                if (answer === SLOW || answer === STALL) return fail("error", `diffImages did not answer within ${limit()} ms`);
+                return { ok: true, value: answer };
+            } catch (e) {
+                return fail("error", `diffImages failed: ${errorText(e)}`);
             }
         },
 

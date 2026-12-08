@@ -1,5 +1,5 @@
 // The host page: opens log capture and the bridge BEFORE any scenario loads, then exposes a small driver API.
-export const BRIDGE_METHODS = ["tree", "get", "logs", "capture", "memory", "types", "build", "query", "scenario", "features", "pause", "resume", "step", "timeScale", "input", "click", "visible", "tests", "runTest", "profile", "set", "call", "addComponent", "removeComponent"];
+export const BRIDGE_METHODS = ["tree", "get", "logs", "capture", "memory", "types", "build", "query", "scenario", "features", "pause", "resume", "step", "timeScale", "seed", "input", "click", "visible", "tests", "runTest", "profile", "set", "call", "addComponent", "removeComponent"];
 export const VIEWPORT = { width: 960, height: 540 };
 
 /** @param {{ write?: boolean }} [options]  `write` opens the bridge for scene writes (the mutate group); the lock is fixed once the scenario runs */
@@ -10,7 +10,7 @@ export function hostHtml({ write = false } = {}) {
 <script type="importmap">{"imports":{"WebEngineTS":"/engine.js"}}</script>
 <canvas id="c" width="${VIEWPORT.width}" height="${VIEWPORT.height}"></canvas>
 <script type="module">
-import { Application, RuntimeBridge, Debug, Time } from "/engine.js";
+import { Application, RuntimeBridge, Debug, Time, Random } from "/engine.js";
 
 const raf = () => new Promise(r => requestAnimationFrame(r));
 const message = e => String((e && e.message) || e);
@@ -21,13 +21,16 @@ try {
     let scenario = null;
     let t0 = 0;
     window.__agent = {
-        async load() {
+        // seed is applied before the scenario loads; paused holds the loop before its first frame (the loop is then never started).
+        async load({ seed, paused } = {}) {
             t0 = performance.now();
             try {
                 const buffer = await (await fetch("/scenario.zip")).arrayBuffer();
+                if (seed !== undefined) Random.seed(seed);
+                if (paused) { app.isPlaying = true; app._hostPause(); }
                 scenario = await app.loadScenarioFromBuffer(buffer);
                 const m = scenario.manifest || {};
-                return { ok: true, name: m.name || "", scripts: ((m.metadata || {}).scripts || []).length, loadMs: performance.now() - t0 };
+                return { ok: true, name: m.name || "", scripts: ((m.metadata || {}).scripts || []).length, loadMs: performance.now() - t0, fixedDt: Time.fixedDeltaTime };
             } catch (e) {
                 return { ok: false, message: message(e), stack: (e && e.stack) || "" };
             }

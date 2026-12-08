@@ -1,7 +1,7 @@
 // Picks and starts the browser: an explicit exe, a named channel, or Edge with Playwright's Chromium as the fallback.
 import { AgentError } from "./source.mjs";
 
-const NO_BROWSER_HELP = "Install Microsoft Edge, or Playwright's Chromium (`npx playwright install chromium` in virtual-lab/e2e), or set WETOOLS_BROWSER_PATH=<path to a Chromium-based browser>.";
+export const NO_BROWSER_HELP = "Install Microsoft Edge, or Playwright's Chromium (`npx playwright install chromium` in virtual-lab/e2e), or set WETOOLS_BROWSER_PATH=<path to a Chromium-based browser>.";
 
 /** Ordered launch attempts for `env`; each is `{ name, options }` for launchPersistentContext. */
 export function launchPlans(env = process.env) {

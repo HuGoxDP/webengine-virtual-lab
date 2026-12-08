@@ -267,6 +267,10 @@ ScenarioTest.define("start button spawns an enemy", async t => {
 What `t` offers:
 
 - `await t.frames(n: number)`: runs `n` whole frames.
+- `await t.waitFor(pred: () => boolean, { maxFrames = 600, label }?)`: runs one frame at a time until `pred()` is
+  true and returns the frames waited (0 when it is already true). Not true after `maxFrames` frames: the test
+  fails with `waitFor "<label>" not true after N frames`. Frames come out of the run's budget, so the run's cap
+  (`maxFrames` of `runTest`) ends it as `timeout` first when smaller. A throwing `pred` ends the test as `error`.
 - `await t.press(key: string, hold = 1)`: a `KeyCode` value such as `"Space"` or `"KeyN"`, held `hold` frames.
 - `await t.click(path: string)`: clicks the UI element at a hierarchy path or `n<id>` ref.
 - `t.find(path: string): GameObject`: a hierarchy path like `"HUD/Label"`; fails the test when nothing is there.

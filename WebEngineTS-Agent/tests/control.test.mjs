@@ -10,8 +10,8 @@ import { main as wetools } from "../src/wetools.mjs";
 import { PNG, fakeToolbox, parse } from "./fakes.mjs";
 import { captureIo } from "./helpers.mjs";
 
-const CORE = ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "session_close"];
-const CONTROL = ["step", "pause", "resume", "input", "click"];
+const CORE = ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "get_guide", "batch", "session_close"];
+const CONTROL = ["step", "pause", "resume", "seed", "input", "click", "record", "replay", "replay_to_test", "capture_frames"];
 const names = toolbox => toolbox.tools.map(t => t.name);
 
 /** A toolbox with the control group on and a scenario open on the fake session. */
@@ -29,12 +29,12 @@ describe("DW-4.1 tool groups", () => {
         for (const n of CONTROL) assert.ok(!names(toolbox).includes(n), n);
     });
 
-    test("DW-4.1 caps control adds step, pause, resume, input and click", () => {
+    test("DW-4.1 caps control adds step, pause, resume, input, click, record, replay and replay_to_test", () => {
         const { toolbox } = fakeToolbox({ caps: ["control"] });
         assert.deepEqual(names(toolbox).filter(n => !CORE.includes(n)).sort(), [...CONTROL].sort());
         assert.deepEqual(names(toolbox).filter(n => CORE.includes(n)), CORE);
         for (const t of toolbox.tools.filter(t => CONTROL.includes(t.name))) {
-            assert.equal(t.needsSession, true, t.name);
+            assert.equal(t.needsSession, !["record", "replay", "replay_to_test"].includes(t.name), t.name);
             assert.equal(t.inputSchema.additionalProperties, false, t.name);
         }
     });
@@ -251,17 +251,17 @@ describe("visible", () => {
         const { toolbox, bridgeCalls } = await opened();
         const json = parse(await toolbox.call("visible", { camera: "Cam", limit: 5 }));
         assert.deepEqual(json, { count: 1, hits: [{ ref: "n1", path: "Cube", rect: { x: 1, y: 2, w: 3, h: 4 }, depth: 5 }] });
-        assert.deepEqual(bridgeCalls().at(-1), ["visible", { camera: "Cam", limit: 5 }]);
+        assert.deepEqual(bridgeCalls().at(-1), ["visible", { camera: "Cam", limit: 6 }]);
         const text = (await toolbox.call("visible", { format: "text" })).content[0].text;
         assert.equal(text, "- Cube [ref=n1] 1,2 3x4 depth=5\n# 1 visible");
-        assert.deepEqual(bridgeCalls().at(-1), ["visible", {}]);
+        assert.deepEqual(bridgeCalls().at(-1), ["visible", { limit: 101 }]);
         assert.equal(parse(await toolbox.call("click", { id: "n1" })).clicked, true);
     });
 
     test("truncated is reported", async () => {
         const { toolbox } = await opened({ answers: { visible: { ok: true, value: [], truncated: true } } });
-        assert.deepEqual(parse(await toolbox.call("visible", {})), { count: 0, truncated: true, hits: [] });
-        assert.match((await toolbox.call("visible", { format: "text" })).content[0].text, /more exist/);
+        assert.deepEqual(parse(await toolbox.call("visible", { limit: 1000 })), { count: 0, truncated: true, hits: [] });
+        assert.match((await toolbox.call("visible", { format: "text", limit: 1000 })).content[0].text, /more exist/);
     });
 
     test("visible is core: it works without the control group and needs a session", async () => {

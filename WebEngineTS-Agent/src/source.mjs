@@ -32,6 +32,14 @@ export function scenarioCreatorDir(env = process.env) {
     return resolve(env.WETOOLS_SCENARIO_CREATOR || join(ROOT, "..", "ScenarioCreator"));
 }
 
+/** The engine's api.json: `WETOOLS_API_JSON`, else the sibling WebEngineTS checkout's. */
+export function apiJsonPath(env = process.env) {
+    return env.WETOOLS_API_JSON ?? join(ROOT, "..", "WebEngineTS", "docs", "ai", "api.json");
+}
+
+/** The engine bundle folder of this repo (`npm run release:local` in WebEngineTS fills it). */
+export const ENGINE_DIR = join(ROOT, "engine");
+
 async function readUrl(src, timeoutMs) {
     let res;
     try {

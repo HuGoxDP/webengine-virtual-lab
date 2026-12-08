@@ -40,13 +40,13 @@ describe("DW-4.2 query", () => {
         assert.deepEqual((await call(t, "query", { name: "Sun", match: "contains", without: ["Light"] })).hits.map(h => h.name), ["Sun"]);
         assert.deepEqual((await call(t, "query", { active: false })).hits.map(h => h.name), ["SunGlow"]);
     });
-    test("a cut result says truncated; the Agent default limit is 250 and an explicit one is forwarded", async () => {
+    test("a cut result pages with nextCursor; the Agent default page is 250 and one hit more is asked for", async () => {
         const t = await open();
         const r = await call(t, "query", { with: ["LineRenderer"], limit: 5 });
-        assert.deepEqual([r.count, r.truncated], [5, true]);
+        assert.deepEqual([r.count, r.truncated, r.nextCursor], [5, undefined, r.hits[4].ref]);
         await call(t, "query", {});
         const sent = t.sessions[0].calls.filter(c => c[0] === "query").map(c => c[1].limit);
-        assert.deepEqual(sent, [5, 250]);
+        assert.deepEqual(sent, [6, 251]);
     });
     test("fields adds one get per hit, picks dotted keys, and caps the limit at 50", async () => {
         const t = await open();

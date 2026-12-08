@@ -44,7 +44,7 @@ describe("DW-5.1 MCP client over stdio", { skip: NO_BROWSER || NO_KEPLER, timeou
         await client.connect(transport);
         try {
             const { tools } = await client.listTools();
-            assert.deepEqual(tools.map(t => t.name), ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "session_close"]);
+            assert.deepEqual(tools.map(t => t.name), ["scenario_build", "scenario_open", "scenario_run", "scene_tree", "query", "inspect", "logs", "screenshot", "memory", "visible", "wait_frames", "api_lookup", "get_guide", "batch", "session_close"]);
 
             const opened = textOf(await client.callTool({ name: "scenario_open", arguments: { src: KEPLER } }));
             assert.equal(opened.status, "open", JSON.stringify(opened));
